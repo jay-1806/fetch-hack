@@ -381,20 +381,18 @@ class AgentverseRegistrationTests(IsolatedAsyncioTestCase):
         _, agents, _ = build_system(seed="reg-test-seed", port=8192,
                                     ledger=BudgetLedger(Path(directory.name) / "g.db"))
         calls: list[tuple[str, str]] = []
-
-        def chat(name, endpoint, active, credentials, **kwargs):
-            calls.append((name, Identity.from_seed(credentials.agent_seed_phrase, 0).address))
-            self.assertIn("Triage today's security alerts", kwargs["starter_prompts"])
-            self.assertIn("tag:innovationlab", kwargs["readme"])
-            return True
+        requests: dict[str, object] = {}
 
         def plain(request, config, credentials):
             if request.name.endswith("Reporter"):
                 raise AgentverseRequestError("bad key", from_exc=RuntimeError())
+            if request.name.endswith("Treasury") and request.handle:
+                raise AgentverseRequestError("409 handle taken", from_exc=RuntimeError())
             calls.append((request.name, Identity.from_seed(credentials.agent_seed_phrase, 0).address))
+            requests[request.name] = request
             return True
 
-        with patch.object(agentverse, "register_chat_agent", chat), patch.object(agentverse, "register_agent", plain):
+        with patch.object(agentverse, "register_agent", plain):
             results = agentverse.register_team(agents, "reg-test-seed", "key")
 
         self.assertEqual(results["guardian"], True)
@@ -403,6 +401,15 @@ class AgentverseRegistrationTests(IsolatedAsyncioTestCase):
         addresses = dict(calls)
         self.assertEqual(addresses["Guardian"], agents["guardian"].address)
         self.assertEqual(addresses["Guardian Treasury"], agents["treasury"].address)
+        guardian = requests["Guardian"]
+        self.assertIn("Triage today's security alerts", guardian.starter_prompts)
+        self.assertIn("tag:innovationlab", guardian.readme)
+        self.assertEqual(guardian.handle, "guardian-cfo")
+        self.assertTrue(guardian.avatar_url.endswith("/assets/agents/guardian.png"))
+        self.assertIsNone(requests["Guardian Treasury"].handle)
+        enricher = requests["Guardian Enricher"]
+        self.assertIn("tag:hackathon", enricher.readme)
+        self.assertTrue(enricher.banner_url.endswith("/assets/agents/enricher-banner.png"))
 
     def test_open_access_lets_anyone_run_without_limits(self) -> None:
         policy = AccessPolicy()
