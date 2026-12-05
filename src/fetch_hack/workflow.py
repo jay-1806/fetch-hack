@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import asdict
 import re
 from subprocess import TimeoutExpired
+from typing import Any
 
 from .fixture import TASK, deliver, evidence
 from .history import History, Run
@@ -16,6 +18,7 @@ from .metered import (
     format_nanos_usd,
     parse_usd_to_nanos,
 )
+from .repo_demo import RepoConfig, auto_context_for_issue, execute_repo_run
 
 TICKET = "OPS-42"
 ACTION_BOUND = MAX_RESERVATION_NANOS
@@ -66,25 +69,121 @@ def _render(run: Run) -> str:
     return "\n".join(lines)
 
 
+def _render_repo_run(run: Run) -> str:
+    data = run.data
+    number = data.get("number")
+    label = f"{run.ticket} (#{number})" if number else run.ticket
+    lines = [f"Work Run {run.id} — {label} — {run.state}."]
+    if data.get("source_url"):
+        lines.append(f"Issue: {data['source_url']}")
+    if data.get("recommendation"):
+        lines.append(data["recommendation"])
+    if data.get("asi_research"):
+        lines.append(f"Research: {str(data['asi_research']).strip()[:400]}")
+    if data.get("changed_files"):
+        lines.append(f"Changed files: {', '.join(data['changed_files'])}")
+    if data.get("test_counts"):
+        lines.append(f"Verification: {data['test_counts']}")
+    if data.get("pr_url"):
+        lines.append(f"Draft PR: {data['pr_url']}")
+    if data.get("error"):
+        lines.append(f"Error: {data['error']}")
+    if data.get("diff"):
+        lines.append(f"```diff\n{str(data['diff']).rstrip()[:2500]}\n```")
+    spent = format_nanos_usd(int(data.get("spent_nanos", 0)))
+    reserved = format_nanos_usd(int(data.get("reserved_nanos", 0)))
+    lines.append(f"ASI:One spend {spent} | Reserved {reserved} | Hydrogen quota: separate (no USD)")
+    return "\n".join(lines)
+
+
 class Workflow:
-    def __init__(self, service: MeteredService) -> None:
+    def __init__(
+        self,
+        service: MeteredService,
+        repo_config: RepoConfig | None = None,
+        repo_issues: Mapping[str, dict[str, Any]] | None = None,
+    ) -> None:
         self.service = service
         self.history = History(service.ledger.path)
+        self.repo_config = repo_config
+        self.repo_issues: dict[str, dict[str, Any]] = dict(repo_issues or {})
 
     async def command(
         self, sender: str, ticket_id: str, msg_id: str, command: str, arg: str,
     ) -> str:
         owner = self.service.namespaced_issue(sender, ticket_id).split("_", 1)[0]
+        issue = self.repo_issues.get(ticket_id)
         if ticket_id == TICKET and command != "recommend":
             self.history.recover_stale(owner, ticket_id)
         if command == "history":
             run = self.history.latest(owner, ticket_id)
-            return _render(run) if run else f"No Work Runs for {ticket_id}."
+            if run is None:
+                return f"No Work Runs for {ticket_id}."
+            return _render_repo_run(run) if issue is not None else _render(run)
         if command == "recommend":
+            if issue is not None and self.repo_config is not None:
+                canonical_repo = self.repo_config.repo.strip().lower()
+                task = f"Resolve {canonical_repo}#{issue['number']}: {issue['title']}"
+                rec = self.history.recommendation(owner, task)
+                if rec:
+                    return (
+                        f"{rec} Note: settled spend above excludes the up-front reservation floor "
+                        f"({format_nanos_usd(2 * MAX_RESERVATION_NANOS)} for 2 ASI:One calls, e.g. 'budget 0.20')."
+                    )
+                return "No historical Budget Recommendation yet. Five comparable, measured Work Runs are required."
             task = TASK if ticket_id == TICKET else self.service.get_ticket(ticket_id).prompt
             return self.history.recommendation(owner, task) or (
                 "No historical Budget Recommendation yet. Five comparable, measured Work Runs are required."
             )
+        if issue is not None and self.repo_config is not None:
+            if command != "work":
+                return f"GitHub issue {ticket_id} supports 'budget <USD>', 'work', 'history', 'recommend', 'status', and 'run'."
+            if arg:
+                return "Usage: work (no extra arguments for GitHub issue tickets)."
+            status = self.service.get_status(sender, ticket_id)
+            if status["available_nanos"] < 2 * MAX_RESERVATION_NANOS:
+                raise BudgetError(
+                    f"Available {format_nanos_usd(status['available_nanos'])} < "
+                    f"2x reservation {format_nanos_usd(2 * MAX_RESERVATION_NANOS)}. "
+                    "Set at least 'budget 0.10' (recommended: 'budget 0.20')."
+                )
+            num = int(issue["number"])
+            artifacts = self.repo_config.artifacts_dir
+            repro_candidate = artifacts / f"repro_{num}.py"
+            repro_path = repro_candidate if repro_candidate.is_file() else None
+            allowlist = set(self.repo_config.allowlist)
+            ctx_candidate = artifacts / f"context_{num}.txt"
+            if ctx_candidate.is_file():
+                context_text = await asyncio.to_thread(ctx_candidate.read_text, encoding="utf-8")
+            else:
+                context_text = await asyncio.to_thread(
+                    auto_context_for_issue,
+                    self.repo_config.checkout,
+                    issue["title"],
+                    issue.get("body", ""),
+                    allowlist,
+                )
+            patch_out = artifacts / f"solution_{num}_{owner[:12]}.diff"
+            run, _ = await execute_repo_run(
+                service=self.service,
+                history=self.history,
+                owner=owner,
+                sender=sender,
+                repo=self.repo_config.repo,
+                issue=issue,
+                msg_id=msg_id,
+                checkout=self.repo_config.checkout,
+                repro_path=repro_path,
+                context_text=context_text,
+                allowlist=allowlist,
+                patch_out=patch_out,
+                agy_bin=self.repo_config.agy_bin,
+                budget_text=None,
+                publish_dest=self.repo_config.publish_to,
+            )
+            if run is None:
+                return f"Could not start Work Run for {ticket_id}."
+            return _render_repo_run(run)
         if ticket_id != TICKET:
             return f"The CI workflow is available for {TICKET}. Use 'run' for a single metered action."
         if command == "work":

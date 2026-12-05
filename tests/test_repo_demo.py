@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 
 from fetch_hack import repo_demo, repo_publish
 from fetch_hack.budget import BudgetLedger
+from fetch_hack.chat import ChatHandler, build_agent
 from fetch_hack.history import History
 from fetch_hack.metered import MeteredService, WorkTicket
 
@@ -463,3 +464,147 @@ class RepoPublishTests(TestCase):
                     changed_files=("pkg/mod.py",),
                     evidence="ok",
                 )
+
+
+class RepoChatIntegrationTests(IsolatedAsyncioTestCase):
+    async def test_acp_chat_can_list_select_budget_work_history_and_recommend_github_issues(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            _init_sample_repo(checkout)
+            db_path = root / "chat.sqlite3"
+            issues_path = root / "issues.json"
+            issues_data = [
+                {
+                    "number": num,
+                    "title": f"Fix sample function case {num}",
+                    "body": "Use `greet()` cleanly.",
+                    "html_url": f"https://github.com/more-itertools/more-itertools/issues/{num}",
+                }
+                for num in (1315, 1316, 1336, 1352, 1357)
+            ]
+            issues_path.write_text(json.dumps(issues_data), encoding="utf-8")
+
+            async def handler(request: httpx.Request) -> httpx.Response:
+                body_req = json.loads(request.content)
+                prompt_text = body_req["messages"][0]["content"]
+                reply = "APPROVE" if "Budget Reviewer" in prompt_text else "Root cause: returns old."
+                return httpx.Response(200, json={
+                    "id": "resp-1",
+                    "created": 1,
+                    "object": "chat.completion",
+                    "model": "asi1-mini",
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}],
+                    "usage": {
+                        "prompt_tokens": 100,
+                        "completion_tokens": 20,
+                        "total_tokens": 120,
+                        "prompt_tokens_details": {"cached_tokens": 0},
+                    },
+                })
+
+            client = AsyncOpenAI(
+                api_key="test-key",
+                base_url="https://metering.example/v1",
+                max_retries=0,
+                http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            )
+            self.addAsyncCleanup(client.close)
+
+            tickets, issues_by_id = repo_demo.load_repo_tickets(db_path, "more-itertools/more-itertools", issues_path)
+            cfg = repo_demo.RepoConfig(
+                repo="more-itertools/more-itertools",
+                issues_path=issues_path,
+                checkout=checkout,
+                artifacts_dir=root,
+                agy_bin=Path("/usr/bin/agy"),
+                publish_to="yash-kalathiya/more-itertools",
+                allowlist=("pkg/mod.py",),
+            )
+            service = MeteredService(BudgetLedger(db_path), client=client, tickets=tickets)
+            chat = ChatHandler(service, repo_config=cfg, repo_issues=issues_by_id)
+
+            listed = await chat.handle_command("agent-user", "sess-1", "m1", "list")
+            self.assertIn("GH_EBE291DB-1336", listed)
+
+            selected = await chat.handle_command("agent-user", "sess-1", "m2", "select #1336")
+            self.assertIn("Selected GH_EBE291DB-1336", selected)
+
+            refused = await chat.handle_command("agent-user", "sess-1", "m3", "work")
+            self.assertIn("Set a budget", refused)
+
+            await chat.handle_command("agent-user", "sess-1", "m3b", "budget 0.05")
+            low_budget_reply = await chat.handle_command("agent-user", "sess-1", "m3c", "work")
+            self.assertIn("budget 0.20", low_budget_reply)
+
+            await chat.handle_command("agent-user", "sess-1", "m4", "budget 0.20")
+
+            valid_diff = (
+                "```diff\n"
+                "diff --git a/pkg/mod.py b/pkg/mod.py\n"
+                "--- a/pkg/mod.py\n"
+                "+++ b/pkg/mod.py\n"
+                "@@ -1,2 +1,2 @@\n"
+                " def greet():\n"
+                "-    return 'old'\n"
+                "+    return 'new'\n"
+                "```\n"
+            )
+            with (
+                patch.object(
+                    repo_demo,
+                    "run_sandbox_checks",
+                    side_effect=lambda *a, baseline=False, **kw: (
+                        (True, "No repro\n", "") if baseline else (True, "", "Ran 10 tests in 0.01s\n\nOK\n")
+                    ),
+                ),
+                patch.object(
+                    repo_demo,
+                    "run_hydrogen",
+                    side_effect=[valid_diff, "PASS", "PASS"] * 5,
+                ),
+                patch.object(
+                    repo_demo,
+                    "publish_solution",
+                    side_effect=[f"https://github.com/yash-kalathiya/more-itertools/pull/{i}" for i in range(1, 6)],
+                ),
+            ):
+                work_reply = await chat.handle_command("agent-user", "sess-1", "m5", "work")
+                self.assertIn("succeeded", work_reply)
+                self.assertIn("Draft PR: https://github.com/yash-kalathiya/more-itertools/pull/1", work_reply)
+
+                hist_reply = await chat.handle_command("agent-user", "sess-1", "m6", "history")
+                self.assertIn("GH_EBE291DB-1336 (#1336)", hist_reply)
+
+                for idx, num in enumerate((1315, 1316, 1352, 1357), start=10):
+                    await chat.handle_command("agent-user", "sess-1", f"s-{idx}", f"select {num}")
+                    await chat.handle_command("agent-user", "sess-1", f"b-{idx}", "budget 0.20")
+                    await chat.handle_command("agent-user", "sess-1", f"w-{idx}", "work")
+
+                rec_reply = await chat.handle_command("agent-user", "sess-1", "m-rec", "recommend")
+                self.assertIn("median of 5 succeeded out of 5 comparable measured runs", rec_reply)
+                self.assertIn("$0.09444384", rec_reply)
+
+            agent = build_agent(
+                db_path=db_path,
+                seed="test-seed",
+                mailbox=False,
+                repo_config=cfg,
+            )
+            self.assertIsNotNone(agent)
+
+            with patch.dict(
+                os.environ,
+                {
+                    "FETCH_HACK_REPO_SLUG": "more-itertools/more-itertools",
+                    "FETCH_HACK_REPO_ISSUES": str(issues_path),
+                    "FETCH_HACK_REPO_CHECKOUT": str(checkout),
+                    "FETCH_HACK_AGY_BIN": "/usr/bin/agy",
+                    "FETCH_HACK_REPO_PUBLISH_TO": "yash-kalathiya/more-itertools",
+                },
+                clear=False,
+            ):
+                loaded_cfg = repo_demo.load_repo_config_from_env()
+                self.assertIsNotNone(loaded_cfg)
+                assert loaded_cfg is not None
+                self.assertEqual(loaded_cfg.publish_to, "yash-kalathiya/more-itertools")

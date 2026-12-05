@@ -99,7 +99,10 @@ while using it in ASI:One.
 Use `whoami` in ASI:One to identify the signed sender address. Restart with
 `FETCH_HACK_ALLOWED_SENDERS` set to the permitted addresses, separated by
 commas, before running paid commands. `FETCH_HACK_DB` overrides the default
-ledger path. [Agentverse mailbox setup](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation#create-a-mailbox-in-agentverse)
+ledger path. To expose imported GitHub issues inside ASI:One (`list`, `select <N>`,
+`budget`, `work`, `history`, `recommend`), also set `FETCH_HACK_REPO_SLUG`,
+`FETCH_HACK_REPO_ISSUES`, `FETCH_HACK_REPO_CHECKOUT`, and optionally
+`FETCH_HACK_REPO_PUBLISH_TO` and `FETCH_HACK_REPO_ARTIFACTS_DIR`. [Agentverse mailbox setup](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation#create-a-mailbox-in-agentverse)
 
 In the same chat session, send these commands:
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 import os
 from pathlib import Path
+from typing import Any
 
 from uagents import Agent, Context, Protocol
 from uagents_core.contrib.protocols.chat import (
@@ -18,10 +20,12 @@ from uagents_core.contrib.protocols.chat import (
 from .budget import BudgetLedger, BudgetStatus
 from .metered import (
     MAX_RESERVATION_NANOS,
+    WORK_TICKETS,
     MeteredService,
     RunResult,
     format_nanos_usd,
 )
+from .repo_demo import RepoConfig, load_repo_config_from_env, load_repo_tickets
 from .workflow import Workflow
 
 MAX_ACTIVE_CHATS = 256
@@ -83,11 +87,15 @@ class ChatHandler:
     """Stateful command router with per-(sender, session) ticket selection."""
 
     def __init__(
-        self, service: MeteredService, allowed_senders: frozenset[str] | None = None
+        self,
+        service: MeteredService,
+        allowed_senders: frozenset[str] | None = None,
+        repo_config: RepoConfig | None = None,
+        repo_issues: Mapping[str, dict[str, Any]] | None = None,
     ) -> None:
         self.service = service
         self.allowed_senders = allowed_senders
-        self.workflow = Workflow(service)
+        self.workflow = Workflow(service, repo_config=repo_config, repo_issues=repo_issues)
         self._selections: dict[tuple[str, str], str] = {}
 
     def selected_ticket(self, sender: str, session_id: str) -> str | None:
@@ -146,10 +154,20 @@ class ChatHandler:
         if cmd == "select":
             if len(parts) != 2:
                 return "Usage: select <TICKET> (for example: select OPS-42)."
+            raw_key = parts[1].strip()
             try:
-                ticket = self.service.get_ticket(parts[1])
+                ticket = self.service.get_ticket(raw_key)
             except ValueError as exc:
-                return str(exc)
+                num = raw_key.lstrip("#")
+                matches = (
+                    [t for t in self.service.list_tickets() if t.ticket_id.endswith(f"-{num}")]
+                    if num.isdigit()
+                    else []
+                )
+                if len(matches) == 1:
+                    ticket = matches[0]
+                else:
+                    return str(exc)
             self.end_session(sender, session_id)
             if len(self._selections) >= MAX_ACTIVE_CHATS:
                 del self._selections[next(iter(self._selections))]
@@ -229,6 +247,7 @@ def build_agent(
     seed: str | None = None,
     mailbox: bool = False,
     allowed_senders: frozenset[str] | None = None,
+    repo_config: RepoConfig | None = None,
 ) -> Agent:
     """Construct the uAgent with the metered chat protocol."""
     if mailbox and not (seed and seed.strip()):
@@ -237,16 +256,33 @@ def build_agent(
     if mailbox and not allowed_senders:
         raise ValueError("FETCH_HACK_ALLOWED_SENDERS is required when using a mailbox.")
 
+    resolved_db = db_path or DEFAULT_DB_PATH
+    repo_issues: dict[str, dict[str, Any]] = {}
     resolved_service = service
     if resolved_service is None:
-        ledger = BudgetLedger(db_path or DEFAULT_DB_PATH)
-        resolved_service = MeteredService(ledger=ledger, api_key=api_key)
+        ledger = BudgetLedger(resolved_db)
+        tickets = dict(WORK_TICKETS)
+        if repo_config is not None:
+            gh_tickets, repo_issues = load_repo_tickets(
+                resolved_db, repo_config.repo, repo_config.issues_path
+            )
+            tickets.update(gh_tickets)
+        resolved_service = MeteredService(ledger=ledger, api_key=api_key, tickets=tickets)
+    elif repo_config is not None:
+        _, repo_issues = load_repo_tickets(
+            resolved_service.ledger.path, repo_config.repo, repo_config.issues_path
+        )
 
-    handler = ChatHandler(resolved_service, allowed_senders)
+    handler = ChatHandler(
+        resolved_service,
+        allowed_senders,
+        repo_config=repo_config,
+        repo_issues=repo_issues,
+    )
 
     agent = Agent(
         name="fetch_hack_metered",
-        description="Review agent budgets, fix a simulated Jira CI failure, and see audited spending. "
+        description="Review agent budgets, fix simulated Jira or imported GitHub issues, and see audited spending. "
         "Commands: list, select OPS-42, budget 0.20, work, history, recommend.",
         mailbox=mailbox,
         seed=seed,
@@ -263,6 +299,7 @@ def main() -> None:
     api_key = os.environ.get("ASI1_API_KEY", "").strip() or None
     seed = os.environ.get("FETCH_HACK_SEED", "").strip() or None
     mailbox = _is_truthy(os.environ.get("FETCH_HACK_MAILBOX"))
+    repo_config = load_repo_config_from_env()
 
     allowed_senders = frozenset(
         os.environ.get("FETCH_HACK_ALLOWED_SENDERS", "").replace(",", " ").split()
@@ -274,6 +311,7 @@ def main() -> None:
             api_key=api_key,
             seed=seed,
             mailbox=mailbox,
+            repo_config=repo_config,
         )
         await agent.run_async()
 
