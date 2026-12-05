@@ -67,14 +67,16 @@ Use `--db PATH` before the subcommand to select a different ledger.
 ## Agentverse mailbox
 
 Set `ASI1_API_KEY` in the environment and run `uv run --locked python -m fetch_hack.chat`.
-For an Agentverse mailbox, also set `FETCH_HACK_MAILBOX=1`, a stable private
-`FETCH_HACK_SEED`, and `FETCH_HACK_ALLOWED_SENDERS` with permitted ACP sender
-addresses separated by commas. Open the local agent's Inspector link, sign in
-to Agentverse, and choose **Connect → Mailbox**. Keep the agent running.
-Use `whoami` in ASI:One to identify the signed sender address. For initial
-registration without an approved sender, use `FETCH_HACK_ALLOWED_SENDERS=setup`.
-Restart with the approved addresses before running paid commands. `FETCH_HACK_DB`
-overrides the default ledger path. [Agentverse mailbox setup](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation#create-a-mailbox-in-agentverse)
+For first-time registration, run with a stable private `FETCH_HACK_SEED`,
+`FETCH_HACK_ALLOWED_SENDERS=setup`, and mailbox mode off. Open the Inspector
+link from the terminal, sign in to Agentverse, and choose **Connect → Mailbox**.
+Restart with the same seed and `FETCH_HACK_MAILBOX=1`. Keep the agent running
+while using it in ASI:One.
+
+Use `whoami` in ASI:One to identify the signed sender address. Restart with
+`FETCH_HACK_ALLOWED_SENDERS` set to the permitted addresses, separated by
+commas, before running paid commands. `FETCH_HACK_DB` overrides the default
+ledger path. [Agentverse mailbox setup](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation#create-a-mailbox-in-agentverse)
 
 In the same chat session, send these commands:
 

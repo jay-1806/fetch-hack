@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -253,14 +254,17 @@ def main() -> None:
     allowed_senders = frozenset(
         os.environ.get("FETCH_HACK_ALLOWED_SENDERS", "").replace(",", " ").split()
     )
-    agent = build_agent(
-        allowed_senders=allowed_senders or None,
-        db_path=db_path,
-        api_key=api_key,
-        seed=seed,
-        mailbox=mailbox,
-    )
-    agent.run()
+    async def _run() -> None:
+        agent = build_agent(
+            allowed_senders=allowed_senders or None,
+            db_path=db_path,
+            api_key=api_key,
+            seed=seed,
+            mailbox=mailbox,
+        )
+        await agent.run_async()
+
+    asyncio.run(_run())
 
 
 if __name__ == "__main__":
