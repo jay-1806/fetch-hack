@@ -44,6 +44,7 @@ from ..budget import BudgetLedger
 from . import cards
 from .agentverse import register_team
 from .chat import AccessPolicy, GuardianChat
+from .keepalive import INTERVAL_SECONDS, keep_awake, keepalive_url
 from .intel import IntelClient
 from .llm import Llm
 from .messages import NOTICE_TYPES, REPLY_TYPES, REQUEST_TYPES, BudgetEvent, GuardianMessage
@@ -263,7 +264,13 @@ def main() -> None:
         elif mailbox:
             print("AGENTVERSE_API_KEY is not set: open each agent's Inspector link to connect its mailbox.",
                   flush=True)
+        url = keepalive_url()
+        if url:
+            print(f"Keep-alive: pinging {url} every {INTERVAL_SECONDS // 60} minutes.", flush=True)
+            background.add(asyncio.create_task(keep_awake(url)))
         await bureau.run_async()
+
+    background: set[asyncio.Task] = set()
 
     asyncio.run(run())
 

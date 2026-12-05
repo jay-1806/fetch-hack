@@ -102,9 +102,11 @@ guides. No Inspector clicks are needed.
 4. Open the worker's logs. You should see the six agent addresses and
    `Agentverse registration: 6 of 6 agents registered.`
 5. Free services sleep after 15 idle minutes, and ASI:One messages go to the
-   mailbox, not to Render, so they won't wake it. Add a free monitor on
-   [cron-job.org](https://cron-job.org) or [UptimeRobot](https://uptimerobot.com)
-   that opens `https://<your-service>.onrender.com/submit` every 10 minutes.
+   mailbox, not to Render, so they won't wake it. The app pings its own
+   Render URL every 10 minutes to stay awake (the log shows `Keep-alive:`).
+   As a backup, set the repository variable `RENDER_URL` to the service URL;
+   the `Keep render awake` GitHub Action then pings it too, once this is on
+   the default branch.
 6. In ASI:One, search for **Guardian** or @mention its address, then say
    *"Triage today's security alerts"*.
 

@@ -359,6 +359,31 @@ class AgentverseRegistrationTests(IsolatedAsyncioTestCase):
         self.assertFalse(policy.limited("agent1anyone"))
 
 
+class KeepAliveTests(IsolatedAsyncioTestCase):
+    async def test_pings_render_url_and_survives_failures(self) -> None:
+        from unittest.mock import patch
+
+        from fetch_hack.guardian import keepalive
+
+        with patch.dict("os.environ", {"RENDER_EXTERNAL_URL": "https://g.onrender.com/"}, clear=False):
+            url = keepalive.keepalive_url()
+        self.assertEqual(url, "https://g.onrender.com/submit")
+
+        pings: list[str] = []
+
+        def fake_ping(target: str) -> int:
+            pings.append(target)
+            if len(pings) == 1:
+                raise OSError("asleep")
+            return 200
+
+        with patch.object(keepalive, "ping", fake_ping):
+            task = asyncio.create_task(keepalive.keep_awake(url, interval=0.01))
+            await asyncio.sleep(0.1)
+            task.cancel()
+        self.assertGreaterEqual(len(pings), 2)
+
+
 class BureauTests(IsolatedAsyncioTestCase):
     async def test_guardian_runs_the_team_over_agent_messages(self) -> None:
         directory = TemporaryDirectory()
