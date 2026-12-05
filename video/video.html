@@ -83,6 +83,8 @@ body { font-family: Inter, sans-serif; color: var(--ink); font-feature-settings:
 .me .bubble { background: #2f6bff; color: #fff; border: none; border-bottom-right-radius: 6px; }
 .bubble strong { font-weight: 700; color: #0e7a4e; }
 .bubble .hd { font-weight: 700; font-size: 21px; display: block; margin: 6px 0 2px; }
+.threats { display: block; margin: 8px 0 6px; padding: 10px 14px; border-left: 4px solid #e5484d; background: #fff3f3; border-radius: 8px; font-size: 20px; }
+.threats b { color: #b4232a; }
 .input { position: absolute; left: 22px; right: 22px; bottom: 18px; height: 58px; border-radius: 16px; background: #fff; border: 1px solid #dfe2ea; display: flex; align-items: center; padding: 0 20px; font-size: 20px; color: #151a2b; }
 .input .ph { color: #a0a6b8; }
 .input .caret { display: inline-block; width: 2px; height: 26px; background: #2f6bff; margin-left: 2px; vertical-align: middle; }
@@ -129,6 +131,18 @@ body { font-family: Inter, sans-serif; color: var(--ink); font-feature-settings:
 .tile p { font-size: 22px; color: var(--muted); line-height: 1.35; }
 .avs { display: flex; gap: 8px; margin-top: 14px; }
 .avs img { width: 46px; height: 46px; border-radius: 12px; }
+
+.shot { position: absolute; left: 80px; top: 205px; width: 860px; border-radius: 22px; overflow: hidden; background: #fff;
+  box-shadow: 0 30px 80px rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.15); }
+.shot img { display: block; width: 860px; }
+.shotlabel { position: absolute; left: 18px; bottom: 18px; padding: 10px 18px; border-radius: 999px; background: rgba(10,15,31,.88);
+  color: #fff; font-size: 21px; font-weight: 620; display: flex; gap: 10px; align-items: center; }
+.shotlabel .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+.techlist { position: absolute; left: 1000px; top: 205px; width: 840px; }
+.trow { padding: 18px 26px; margin-bottom: 14px; border-radius: 20px; background: rgba(255,255,255,.045); border: 1px solid var(--line); }
+.trow .tag { font-size: 16px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 700; margin-bottom: 4px; }
+.trow h3 { font-size: 29px; font-weight: 720; letter-spacing: -.3px; }
+.trow p { font-size: 20px; color: var(--muted); margin-top: 2px; }
 
 /* close */
 .chips { display: flex; gap: 22px; margin-top: 46px; }
@@ -250,11 +264,10 @@ Cases: CASE-07, CASE-13, CASE-22, CASE-26 ($2.78 spent on them so far).</div>
         <div class="bubble">Investigation done: <strong>22 real threats, 20 false alarms</strong>, 0 flagged for a human.
 Money move: You approved $4.00 more for 4 case(s).
 <span class="hd">Report</span>Immediate isolation of compromised laptops and credential resets are required to stop active malware communication with command servers. All malicious IP addresses conducting brute-force attacks and port scans must be blocked at the firewall.
-<span class="hd">Real threats (do these first):</span>- CASE-01 Malware beacon to known C2 (5.188.10.176): Isolate the laptop now and reset the user's credentials.
-- CASE-02 Malware beacon to known C2 (45.155.205.233): Isolate the laptop now and reset the user's credentials.
-- CASE-06 SSH brute force (171.25.193.25): Block the IP at the firewall and confirm SSH keys only.
-- ...and 19 more.
-<strong>False alarms closed: 20</strong></div>
+<span class="threats"><span class="hd" style="margin-top:0">Real threats (do these first):</span><b>CASE-01</b> Malware beacon to known C2 (5.188.10.176): Isolate the laptop now and reset the user's credentials.
+<b>CASE-02</b> Malware beacon to known C2 (45.155.205.233): Isolate the laptop now and reset the user's credentials.
+<b>CASE-06</b> SSH brute force (171.25.193.25): Block the IP at the firewall and confirm SSH keys only.
+...and 19 more.</span><strong>False alarms closed: 20</strong></div>
       </div></div>
       <div class="msg rv" data-at="f3"><img class="av" src="../assets/agents/guardian.png"><div>
         <div class="card bill" id="bill"><div class="ct">Final bill · run 5e80d86b</div>
@@ -302,16 +315,18 @@ Money move: You approved $4.00 more for 4 case(s).
 </section>
 
 <!-- 7. tech -->
-<section class="view center" data-from="tech" data-to="tech">
-  <div class="h2 rv" data-at="k0">Built on Fetch.ai</div>
-  <div class="tiles">
-    <div class="tile rv" data-at="k1"><div class="tag" style="color:var(--green)">Agentverse</div><h3>6 registered agents</h3><p>Public profiles, handles and addresses</p>
-      <div class="avs"><img src="../assets/agents/guardian.png"><img src="../assets/agents/treasury.png"><img src="../assets/agents/triage_lead.png"><img src="../assets/agents/enricher.png"><img src="../assets/agents/investigator.png"><img src="../assets/agents/reporter.png"></div></div>
-    <div class="tile rv" data-at="k2"><div class="tag" style="color:var(--blue)">Agent Chat Protocol</div><h3>Standard chat</h3><p>Messages and acknowledgements between ASI:One and every agent</p></div>
-    <div class="tile rv" data-at="k3"><div class="tag" style="color:var(--purple)">ASI:One</div><h3>Interactive Cards</h3><p>Plan approval, pause decision and final bill, all in the chat</p></div>
-    <div class="tile rv" data-at="k4"><div class="tag" style="color:var(--gold)">asi1-mini</div><h3>Writes in plain words</h3><p>Case explanations and the manager report</p></div>
-    <div class="tile rv" data-at="k5"><div class="tag" style="color:var(--teal)">Live data</div><h3>Real IP lookups</h3><p>Who owns each outside IP, from ip-api.com</p></div>
-    <div class="tile rv" data-at="k6"><div class="tag" style="color:var(--red)">Reliable</div><h3>Always on, tested</h3><p>Hosted 24/7 on Render · 55 automated tests</p></div>
+<section class="view" data-from="tech" data-to="tech">
+  <div class="h2 rv" data-at="k0" style="position:absolute;left:80px;top:118px">Built on Fetch.ai</div>
+  <div class="shot rv" data-at="k1">
+    <img src="agentverse-profile.png">
+    <div class="shotlabel"><span class="dot"></span> Live on Agentverse · 6 agents with public profiles</div>
+  </div>
+  <div class="techlist">
+    <div class="trow rv" data-at="k2"><div class="tag" style="color:var(--blue)">Agent Chat Protocol</div><h3>Standard chat with ASI:One</h3><p>Messages and acknowledgements, plain English in and out</p></div>
+    <div class="trow rv" data-at="k3"><div class="tag" style="color:var(--purple)">ASI:One Interactive Cards</div><h3>Plan · Pause · Final bill</h3><p>Decisions are one click, right in the chat</p></div>
+    <div class="trow rv" data-at="k4"><div class="tag" style="color:var(--gold)">asi1-mini</div><h3>Writes in plain words</h3><p>Case explanations and the manager report</p></div>
+    <div class="trow rv" data-at="k5"><div class="tag" style="color:var(--teal)">Live data</div><h3>Real IP lookups</h3><p>Who owns each outside IP, from ip-api.com</p></div>
+    <div class="trow rv" data-at="k6"><div class="tag" style="color:var(--red)">Reliable</div><h3>Always on, tested</h3><p>Hosted 24/7 on Render · 55 automated tests</p></div>
   </div>
 </section>
 
@@ -359,22 +374,40 @@ function span(el) {
 }
 const msgs = [...document.querySelectorAll('#msgs > .msg')];
 const viewport = document.querySelector('.viewport');
-let layout = null;
+let keys = null;
+const READ = { f0: ['f1', 'f2'], f3: ['f4', 'f6'] };
 function measure() {
-  const H = viewport.clientHeight;
-  layout = msgs.map(m => ({ t: at(m), target: Math.max(0, m.offsetTop + m.offsetHeight + 24 - H) }));
-  layout.sort((a, b) => a.t - b.t);
+  const H = viewport.clientHeight, pad = 44;
+  const items = msgs.map(m => ({ m, t: at(m), top: m.offsetTop - 18, bottom: m.offsetTop + m.offsetHeight + pad - H }))
+    .sort((a, b) => a.t - b.t);
+  keys = [];
+  let pos = 0;
+  for (const it of items) {
+    const bottom = Math.max(0, it.bottom);
+    if (bottom <= pos) continue;
+    const read = READ[it.m.dataset.at];
+    const first = read && it.top < bottom ? Math.max(pos, it.top) : bottom;
+    keys.push({ t: it.t - 0.35, from: pos, to: first, dur: 0.7 + Math.abs(first - pos) / 900 });
+    pos = first;
+    if (first < bottom) {
+      const [a, b] = read.map(n => M[n]);
+      keys.push({ t: a, from: pos, to: bottom, dur: Math.max(1.5, b - a) });
+      pos = bottom;
+    }
+  }
 }
 function scrollAt(T) {
-  let prev = 0, cur = 0, t0 = -1;
-  for (const l of layout) { if (l.t <= T) { prev = cur; cur = Math.max(cur, l.target); t0 = l.t; } }
-  if (t0 < 0) return 0;
-  return prev + (cur - prev) * inout((T - t0) / 0.9);
+  let pos = 0;
+  for (const k of keys) {
+    if (T < k.t) break;
+    pos = k.from + (k.to - k.from) * inout((T - k.t) / k.dur);
+  }
+  return pos;
 }
 let cursorFrom = { x: 1130, y: 900 };
 const clicks = [{ m: 'd3', el: '#approve' }, { m: 'e4', el: '#more' }];
 function drawFrame(T) {
-  if (!layout) measure();
+  if (!keys) measure();
   for (const v of views) {
     const [a, b] = span(v);
     v.style.opacity = Math.min(ease((T - a) / 0.5), 1 - ease((T - b) / 0.5));
