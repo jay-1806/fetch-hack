@@ -101,6 +101,11 @@ def _render_repo_run(run: Run) -> str:
     return "\n".join(lines)
 
 
+def _already_done_reply(run: Run, *, repo_mode: bool) -> str:
+    rendered = _render_repo_run(run) if repo_mode else _render(run)
+    return f"Ticket {run.ticket} is already done; no need to implement it again.\n{rendered}"
+
+
 class Workflow:
     def __init__(
         self,
@@ -145,6 +150,10 @@ class Workflow:
                 return f"GitHub issue {ticket_id} supports 'budget <USD>', 'work', 'history', 'recommend', 'status', and 'run'."
             if arg:
                 return "Usage: work (no extra arguments for GitHub issue tickets)."
+            if (replayed := self.history.by_message(owner, msg_id)) is not None:
+                return _render_repo_run(replayed)
+            if (completed := self.history.latest_succeeded(owner, ticket_id)) is not None:
+                return _already_done_reply(completed, repo_mode=True)
             status = self.service.get_status(sender, ticket_id)
             if status["available_nanos"] < 2 * MAX_RESERVATION_NANOS:
                 raise BudgetError(
@@ -202,6 +211,10 @@ class Workflow:
             if arg not in {"", "stall"}:
                 return "Usage: work [stall]."
             self.service.get_status(sender, ticket_id)
+            if (replayed := self.history.by_message(owner, msg_id)) is not None:
+                return _render(replayed)
+            if (completed := self.history.latest_succeeded(owner, ticket_id)) is not None:
+                return _already_done_reply(completed, repo_mode=False)
             run, claimed = self.history.begin(
                 owner, ticket_id, TASK, msg_id,
                 {

@@ -532,19 +532,61 @@ class History:
                 conn.execute("ROLLBACK")
                 raise
 
-    def latest(self, owner: str, ticket: str) -> Run | None:
+    def _fetch_run(self, query: str, params: tuple[Any, ...]) -> Run | None:
         with closing(self._connect()) as conn:
-            row = conn.execute(
-                """
-                SELECT id, owner, ticket, task, state, data
-                FROM work_runs
-                WHERE owner = ? AND ticket = ?
-                ORDER BY seq DESC
-                LIMIT 1
-                """,
-                (owner, ticket),
-            ).fetchone()
+            row = conn.execute(query, params).fetchone()
         return _row_to_run(row) if row is not None else None
+
+    def latest(self, owner: str, ticket: str) -> Run | None:
+        """Return the most recent Work Run for an owner and ticket."""
+        return self._fetch_run(
+            """
+            SELECT id, owner, ticket, task, state, data
+            FROM work_runs
+            WHERE owner = ? AND ticket = ?
+            ORDER BY seq DESC
+            LIMIT 1
+            """,
+            (owner, ticket),
+        )
+
+    def by_message(self, owner: str, message: str) -> Run | None:
+        """Return the Work Run already recorded for an owner and message ID."""
+        return self._fetch_run(
+            """
+            SELECT r.id, r.owner, r.ticket, r.task, r.state, r.data
+            FROM work_messages AS m
+            JOIN work_runs AS r ON r.id = m.run_id AND r.owner = m.owner
+            WHERE m.owner = ? AND m.message = ?
+            """,
+            (owner, message),
+        )
+
+    def latest_succeeded(self, owner: str, ticket: str) -> Run | None:
+        """Return the most recent succeeded Work Run for an owner and ticket."""
+        return self._fetch_run(
+            """
+            SELECT id, owner, ticket, task, state, data
+            FROM work_runs
+            WHERE owner = ? AND ticket = ? AND state = 'succeeded'
+            ORDER BY seq DESC
+            LIMIT 1
+            """,
+            (owner, ticket),
+        )
+
+    def succeeded_tickets(self, owner: str) -> set[str]:
+        """Return the set of ticket IDs already completed by this owner."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT ticket
+                FROM work_runs
+                WHERE owner = ? AND state = 'succeeded'
+                """,
+                (owner,),
+            ).fetchall()
+        return {str(row["ticket"]) for row in rows}
 
     def save(self, run: Run, kind: str, detail: dict[str, Any]) -> None:
         if run.state not in _VALID_STATES:

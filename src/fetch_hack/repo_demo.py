@@ -567,6 +567,11 @@ async def execute_repo_run(
     untrusted_issue = _clip(f"Title: {issue['title']}\n\n{issue['body']}", 6000)
     clipped_context = _clip(context_text, 6000)
 
+    if history.by_message(owner, msg_id) is None:
+        completed = history.latest_succeeded(owner, ticket_id)
+        if completed is not None:
+            return completed, 0
+
     run, claimed = history.begin(
         owner=owner,
         ticket=ticket_id,

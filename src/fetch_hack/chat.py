@@ -147,6 +147,10 @@ class ChatHandler:
             current = self.selected_ticket(sender, session_id)
             query = stripped[len(parts[0]):].strip().lower()
             tickets = self.service.list_tickets()
+            done_tickets: set[str] = set()
+            if tickets:
+                owner = self.service.namespaced_issue(sender, tickets[0].ticket_id).split("_", 1)[0]
+                done_tickets = self.workflow.history.succeeded_tickets(owner)
             if query:
                 tickets = [
                     t for t in tickets
@@ -158,7 +162,12 @@ class ChatHandler:
             for ticket in tickets:
                 if ticket.ticket_id != current and shown >= limit:
                     continue
-                marker = " (selected)" if ticket.ticket_id == current else ""
+                tags: list[str] = []
+                if ticket.ticket_id == current:
+                    tags.append("selected")
+                if ticket.ticket_id in done_tickets:
+                    tags.append("done")
+                marker = f" ({', '.join(tags)})" if tags else ""
                 lines.append(f"- {ticket.ticket_id}: {ticket.title}{marker}")
                 if ticket.ticket_id != current:
                     shown += 1
@@ -189,6 +198,13 @@ class ChatHandler:
             if len(self._selections) >= MAX_ACTIVE_CHATS:
                 del self._selections[next(iter(self._selections))]
             self._selections[(sender, session_id)] = ticket.ticket_id
+            owner = self.service.namespaced_issue(sender, ticket.ticket_id).split("_", 1)[0]
+            completed = self.workflow.history.latest_succeeded(owner, ticket.ticket_id)
+            if completed is not None:
+                return (
+                    f"Selected {ticket.ticket_id}: {ticket.title}. "
+                    f"Already done (Work Run {completed.id}); 'work' will reuse that result."
+                )
             return f"Selected {ticket.ticket_id}: {ticket.title}."
 
         if cmd == "budget":
