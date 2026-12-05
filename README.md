@@ -26,7 +26,7 @@ need commands or a custom app.
 
 **Try it now:** open [ASI:One](https://asi1.ai), search for **Guardian** (Agentverse
 handle `guardian-cfo`), and say *"Triage today's security alerts under $40 and
-start now"*. See [the submission details](docs/submission.md) and the
+start now"*. See [the project writeup](docs/writeup.md) and the
 [demo video tooling](video/README.md).
 
 ### The agents

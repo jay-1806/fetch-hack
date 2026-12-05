@@ -1,7 +1,10 @@
-# Guardian: submission details (SJSU Fetch-a-thon 2026)
+# Guardian: the CFO for AI agent teams
 
-Everything the [HackPack](https://www.fetch.ai/events/hackathons/sjsu-fetch-a-thon-2026-lwmhcc0qbwrsaef/hackpack)
-asks for, ready to copy into the ASI:One submission agent.
+![tag:innovationlab](https://img.shields.io/badge/innovationlab-3D8BD3)
+![tag:hackathon](https://img.shields.io/badge/hackathon-5F43F1)
+
+SJSU Fetch-a-thon 2026 project writeup: what Guardian does, who it is for, and
+how it uses Fetch.ai.
 
 ## Project
 
@@ -20,9 +23,10 @@ wasn't spent.
 
 **Guardian address:** `agent1q0wqncuzq4g2wujmtsmuclt0cf50y56w3yhggmcm0ekyh5mucuff2xr5ffj`
 
-**Demo video (3:26):** _paste the YouTube or Drive link here_
-
-**Shared ASI:One conversation:** _paste the share link of your ASI:One chat with Guardian here_
+**Who it's for:** any team that hires AI agents to do paid work: security
+teams triaging alerts, support teams working refund queues, engineering teams
+fixing tickets. And other agents: any agent team can hire Guardian's Treasury
+as its spend firewall.
 
 ## The problem
 
@@ -113,16 +117,3 @@ any agent team. Planned next: Stripe payments and refunds through the Fetch.ai
 Payment Protocol, an incident root-cause playbook that funds the hypotheses
 that are working, a refund-queue playbook, and the original Fetch Hack ticket
 workflow (also in this repository) as a playbook.
-
-## Checklist before you submit
-
-- [x] Agents registered on Agentverse (6 of 6, with profiles)
-- [x] Agent Chat Protocol, usable in ASI:One without a custom frontend
-- [x] Public GitHub repo with run and test instructions
-- [x] README with agent names, addresses, and the innovationlab and hackathon badges
-- [x] Demo video, 3–5 minutes (3:26, AI voice, subtitles): `guardian-demo.mp4` and `guardian-demo.srt`
-- [ ] Optional but recommended: record your own ASI:One run and rebuild the video with it (`video/README.md`)
-- [ ] Upload the video (YouTube "unlisted" works) and paste the link above
-- [ ] Share your ASI:One conversation with Guardian and paste the link above
-- [ ] Submit through the ASI:One submission agent on the
-      [festival dashboard](https://asi1.ai/festival/sjsu-fetchathon/dashboard)
