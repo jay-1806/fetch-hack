@@ -1,0 +1,18 @@
+name: Keep Render awake
+
+# Backup for the in-app keep-alive. Set the repository variable RENDER_URL
+# (Settings > Secrets and variables > Actions > Variables) to the service URL,
+# for example https://guardian-agents.onrender.com. Scheduled runs only start
+# from the default branch.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: vars.RENDER_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl --fail --silent --show-error --max-time 90 --retry 2 "${{ vars.RENDER_URL }}/submit"
