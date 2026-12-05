@@ -260,3 +260,60 @@ class ChatTests(IsolatedAsyncioTestCase):
             self.assertIsInstance(reply, ChatMessage)
             responses.append(reply.content[0].text)
         self.assertIn("Actual cost: $0.00002538", responses[-1])
+
+    async def test_acp_self_mention_selects_while_other_address_and_unauthorized_sender_do_not(
+        self,
+    ) -> None:
+        self_address = "agent1qselfaddress"
+        handler = ChatHandler(
+            self.chat.service, allowed_senders=frozenset({"agent-allowed"})
+        )
+        protocol = build_chat_protocol(handler, agent_address=self_address)
+        route = protocol.signed_message_handlers[Model.build_schema_digest(ChatMessage)]
+        session = uuid4()
+        context = SimpleNamespace(session=session, send=AsyncMock())
+
+        await route(
+            context,
+            "agent-allowed",
+            ChatMessage(content=[TextContent(text="@agent1qother select OPS-42")]),
+        )
+        other_reply = context.send.await_args_list[-1].args[1].content[0].text
+        self.assertIn("Commands: list | select <TICKET>", other_reply)
+        self.assertIsNone(handler.selected_ticket("agent-allowed", str(session)))
+
+        await route(
+            context,
+            "agent-unauthorized",
+            ChatMessage(content=[TextContent(text=f"@{self_address} select OPS-42")]),
+        )
+        unauth_reply = context.send.await_args_list[-1].args[1].content[0].text
+        self.assertIn("restricted", unauth_reply.lower())
+        self.assertIsNone(handler.selected_ticket("agent-unauthorized", str(session)))
+
+        await route(
+            context,
+            "agent-allowed",
+            ChatMessage(content=[TextContent(text=f"@{self_address} select OPS-42")]),
+        )
+        mention_reply = context.send.await_args_list[-1].args[1].content[0].text
+        self.assertIn("Selected OPS-42", mention_reply)
+        self.assertEqual(handler.selected_ticket("agent-allowed", str(session)), "OPS-42")
+
+        await route(
+            context,
+            "agent-allowed",
+            ChatMessage(content=[TextContent(text=f"{self_address}   select OPS-43")]),
+        )
+        plain_reply = context.send.await_args_list[-1].args[1].content[0].text
+        self.assertIn("Selected OPS-43", plain_reply)
+        self.assertEqual(handler.selected_ticket("agent-allowed", str(session)), "OPS-43")
+
+        await route(
+            context,
+            "agent-allowed",
+            ChatMessage(content=[TextContent(text="select OPS-42")]),
+        )
+        direct_reply = context.send.await_args_list[-1].args[1].content[0].text
+        self.assertIn("Selected OPS-42", direct_reply)
+        self.assertEqual(handler.selected_ticket("agent-allowed", str(session)), "OPS-42")

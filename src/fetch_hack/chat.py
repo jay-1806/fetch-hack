@@ -42,6 +42,16 @@ def _extract_text(msg: ChatMessage) -> str:
     return " ".join(parts).strip()
 
 
+def _strip_self_mention(text: str, agent_address: str | None) -> str:
+    address = agent_address.strip() if agent_address else ""
+    if not address:
+        return text
+    parts = text.split(None, 1)
+    if len(parts) == 2 and parts[0] in (address, f"@{address}"):
+        return parts[1]
+    return text
+
+
 def _format_budget_summary(ticket_id: str, status: BudgetStatus) -> str:
     return (
         f"Ticket {ticket_id} budget: "
@@ -184,14 +194,14 @@ class ChatHandler:
         return self._help_text()
 
 
-def build_chat_protocol(handler: ChatHandler) -> Protocol:
+def build_chat_protocol(handler: ChatHandler, agent_address: str | None = None) -> Protocol:
     """Create the ASI:One chat protocol bound to a ChatHandler."""
     protocol = Protocol(spec=chat_protocol_spec)
 
     @protocol.on_message(ChatMessage)
     async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage) -> None:
         await ctx.send(sender, ChatAcknowledgement(acknowledged_msg_id=msg.msg_id))
-        text = _extract_text(msg)
+        text = _strip_self_mention(_extract_text(msg), agent_address)
         if any(isinstance(item, EndSessionContent) for item in msg.content):
             handler.end_session(sender, str(ctx.session))
         if not text:
@@ -233,7 +243,6 @@ def build_agent(
         resolved_service = MeteredService(ledger=ledger, api_key=api_key)
 
     handler = ChatHandler(resolved_service, allowed_senders)
-    protocol = build_chat_protocol(handler)
 
     agent = Agent(
         name="fetch_hack_metered",
@@ -243,6 +252,7 @@ def build_agent(
         seed=seed,
         publish_agent_details=mailbox,
     )
+    protocol = build_chat_protocol(handler, agent_address=agent.address)
     agent.include(protocol, publish_manifest=mailbox)
     return agent
 
