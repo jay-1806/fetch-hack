@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -124,27 +125,29 @@ class MeteredService:
         client: AsyncOpenAI | None = None,
         *,
         api_key: str | None = None,
+        tickets: Mapping[str, WorkTicket] | None = None,
     ) -> None:
         self.ledger = ledger
         self._client = client
         self._api_key = (api_key or "").strip()
+        source = WORK_TICKETS if tickets is None else tickets
+        self._tickets: dict[str, WorkTicket] = {
+            key.strip().upper(): ticket for key, ticket in source.items()
+        }
 
-    @staticmethod
-    def list_tickets() -> list[WorkTicket]:
-        return list(WORK_TICKETS.values())
+    def list_tickets(self) -> list[WorkTicket]:
+        return list(self._tickets.values())
 
-    @staticmethod
-    def get_ticket(ticket_id: str) -> WorkTicket:
+    def get_ticket(self, ticket_id: str) -> WorkTicket:
         normalized = ticket_id.strip().upper()
-        ticket = WORK_TICKETS.get(normalized)
+        ticket = self._tickets.get(normalized)
         if ticket is None:
-            available = ", ".join(WORK_TICKETS)
+            available = ", ".join(self._tickets)
             raise ValueError(f"Unknown ticket '{ticket_id.strip()}'. Available: {available}.")
         return ticket
 
-    @staticmethod
-    def namespaced_issue(sender: str, ticket_id: str) -> str:
-        ticket = MeteredService.get_ticket(ticket_id)
+    def namespaced_issue(self, sender: str, ticket_id: str) -> str:
+        ticket = self.get_ticket(ticket_id)
         digest = hashlib.sha256(sender.encode("utf-8")).hexdigest().upper()
         return f"U{digest}_{ticket.ticket_id}"
 

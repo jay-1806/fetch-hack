@@ -64,6 +64,29 @@ accordingly.
 
 Use `--db PATH` before the subcommand to select a different ledger.
 
+## Real GitHub issue demo
+
+Import real open GitHub issues into `demo.sqlite3` and run a multi-agent workflow to produce an approved patch or open a draft PR in your fork. You supply a standalone repro script (`repro_1336.py`) that prints `REPRODUCED:` and exits nonzero on the baseline, then prints `ACCEPTED:` and exits zero after the fix, plus focused context excerpts (`context_1336.txt`).
+
+Prerequisites include `bwrap`, `ASI1_API_KEY`, and a signed-in `gh` CLI for publishing. You also need a GitHub fork of the target repository before publishing, and `checkout` must be a clean clone whose `HEAD` matches your fork base.
+
+During `work`, two ASI calls share the `--budget` dollar cap, while Hydrogen writes and reviews the fix in separate quota-backed sessions. The workflow runs your repro script and offline upstream unit tests in an isolated copy of `checkout`, writes `solution.diff` and SQLite state in `demo.sqlite3`, and opens a draft PR in your fork only after `PASS`. Omitting `--publish-to` leaves the approved `solution.diff` locally.
+
+```bash
+git clone https://github.com/more-itertools/more-itertools.git checkout
+gh api "repos/more-itertools/more-itertools/issues?state=open&per_page=100" --paginate --slurp \
+  | jq '[.[][] | select(.pull_request | not)]' > issues.json
+
+uv run --locked python -m fetch_hack.repo_demo \
+  --repo more-itertools/more-itertools --issues issues.json --db demo.sqlite3 list
+
+uv run --locked python -m fetch_hack.repo_demo \
+  --repo more-itertools/more-itertools --issues issues.json --db demo.sqlite3 \
+  work 1336 --checkout checkout --budget 0.20 --repro repro_1336.py \
+  --context context_1336.txt --file more_itertools/more.py --file tests/test_more.py \
+  --patch-out solution.diff --agy "$(command -v agy)" --publish-to YOUR_LOGIN/more-itertools
+```
+
 ## Agentverse mailbox
 
 Set `ASI1_API_KEY` in the environment and run `uv run --locked python -m fetch_hack.chat`.
