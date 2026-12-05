@@ -9,7 +9,9 @@ agent messages. Every agent has its own seed and address.
 Environment variables:
   GUARDIAN_SEED              base seed; each agent derives its own (required with a mailbox)
   GUARDIAN_MAILBOX=1         connect every agent to Agentverse through a mailbox
-  GUARDIAN_PORT              local port for the Bureau (default 8010)
+  AGENTVERSE_API_KEY         with a mailbox, registers all six agents on Agentverse at startup
+  GUARDIAN_PORT or PORT      local port for the Bureau (default 8010)
+  GUARDIAN_OPEN_ACCESS=1     let every sender run jobs with no limits
   GUARDIAN_DEMO_MODE=1       let anyone run jobs, within per-person limits
   GUARDIAN_ALLOWED_SENDERS   comma-separated addresses that may run jobs without limits
   GUARDIAN_DB                ledger path (default guardian.sqlite3)
@@ -20,6 +22,7 @@ Environment variables:
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +42,7 @@ from uagents import Protocol
 
 from ..budget import BudgetLedger
 from . import cards
+from .agentverse import register_team
 from .chat import AccessPolicy, GuardianChat
 from .intel import IntelClient
 from .llm import Llm
@@ -228,13 +232,19 @@ def policy_from_env() -> AccessPolicy:
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO)
     seed = os.environ.get("GUARDIAN_SEED", "").strip() or DEFAULT_SEED
     mailbox = _is_truthy(os.environ.get("GUARDIAN_MAILBOX"))
-    port = int(os.environ.get("GUARDIAN_PORT", "8010"))
+    port = int(os.environ.get("GUARDIAN_PORT") or os.environ.get("PORT") or "8010")
     db = Path(os.environ.get("GUARDIAN_DB", "").strip() or "guardian.sqlite3")
     policy = policy_from_env()
-    if mailbox and policy.allowed_senders is None and not policy.demo_mode:
-        raise SystemExit("With a mailbox, set GUARDIAN_ALLOWED_SENDERS or GUARDIAN_DEMO_MODE=1.")
+    open_access = _is_truthy(os.environ.get("GUARDIAN_OPEN_ACCESS"))
+    if mailbox and policy.allowed_senders is None and not policy.demo_mode and not open_access:
+        raise SystemExit("With a mailbox, set GUARDIAN_OPEN_ACCESS=1, GUARDIAN_DEMO_MODE=1, "
+                         "or GUARDIAN_ALLOWED_SENDERS.")
+    if open_access:
+        policy = AccessPolicy()
+    api_key = os.environ.get("AGENTVERSE_API_KEY", "").strip()
 
     async def run() -> None:
         bureau, agents, _ = build_system(
@@ -243,7 +253,16 @@ def main() -> None:
             llm=Llm.from_api_key(os.environ.get("ASI1_API_KEY")), policy=policy,
         )
         for role, agent in agents.items():
-            print(f"{AGENT_NAMES[role]:<13} {agent.address}")
+            print(f"{AGENT_NAMES[role]:<13} {agent.address}", flush=True)
+        if open_access:
+            print("Open access: every sender can run jobs with no limits.", flush=True)
+        if mailbox and api_key:
+            results = await asyncio.to_thread(register_team, agents, seed, api_key)
+            done = sum(results.values())
+            print(f"Agentverse registration: {done} of {len(results)} agents registered.", flush=True)
+        elif mailbox:
+            print("AGENTVERSE_API_KEY is not set: open each agent's Inspector link to connect its mailbox.",
+                  flush=True)
         await bureau.run_async()
 
     asyncio.run(run())

@@ -316,6 +316,49 @@ class GuardianChatTests(IsolatedAsyncioTestCase):
         self.assertIn("limited to approved addresses", self.replies[-1].text)
 
 
+class AgentverseRegistrationTests(IsolatedAsyncioTestCase):
+    async def test_registers_guardian_as_chat_agent_and_workers_with_their_seeds(self) -> None:
+        from unittest.mock import patch
+
+        from uagents_core.identity import Identity
+        from uagents_core.utils.registration import AgentverseRequestError
+
+        from fetch_hack.guardian import agentverse
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        _, agents, _ = build_system(seed="reg-test-seed", port=8192,
+                                    ledger=BudgetLedger(Path(directory.name) / "g.db"))
+        calls: list[tuple[str, str]] = []
+
+        def chat(name, endpoint, active, credentials, **kwargs):
+            calls.append((name, Identity.from_seed(credentials.agent_seed_phrase, 0).address))
+            self.assertIn("Triage today's security alerts", kwargs["starter_prompts"])
+            self.assertIn("tag:innovationlab", kwargs["readme"])
+            return True
+
+        def plain(request, config, credentials):
+            if request.name.endswith("Reporter"):
+                raise AgentverseRequestError("bad key", from_exc=RuntimeError())
+            calls.append((request.name, Identity.from_seed(credentials.agent_seed_phrase, 0).address))
+            return True
+
+        with patch.object(agentverse, "register_chat_agent", chat), patch.object(agentverse, "register_agent", plain):
+            results = agentverse.register_team(agents, "reg-test-seed", "key")
+
+        self.assertEqual(results["guardian"], True)
+        self.assertEqual(results["reporter"], False)
+        self.assertEqual(sum(results.values()), 5)
+        addresses = dict(calls)
+        self.assertEqual(addresses["Guardian"], agents["guardian"].address)
+        self.assertEqual(addresses["Guardian Treasury"], agents["treasury"].address)
+
+    def test_open_access_lets_anyone_run_without_limits(self) -> None:
+        policy = AccessPolicy()
+        self.assertTrue(policy.can_run("agent1anyone"))
+        self.assertFalse(policy.limited("agent1anyone"))
+
+
 class BureauTests(IsolatedAsyncioTestCase):
     async def test_guardian_runs_the_team_over_agent_messages(self) -> None:
         directory = TemporaryDirectory()
