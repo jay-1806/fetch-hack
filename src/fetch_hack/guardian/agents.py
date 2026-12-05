@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,11 @@ from .transport import AgentRpc, Node
 
 _TRUTHY = {"1", "true", "yes", "on"}
 DEFAULT_SEED = "guardian-local-development-seed"
+# Workers only hear from teammates in this process, so their Agentverse mailboxes are almost always
+# empty. Checking them every second (the uagents default) wastes a small server's CPU.
+WORKER_MAILBOX_POLL_SECONDS = 60.0
+
+log = logging.getLogger(__name__)
 
 AGENT_DESCRIPTIONS = {
     "guardian": "Guardian is the CFO for AI agent teams. Tell it a job and a budget in plain English; it hires "
@@ -167,6 +173,9 @@ def build_system(
         )
         for role in AGENT_NAMES
     }
+    for role, agent in agents.items():
+        if role != "guardian" and agent.mailbox_client is not None:
+            agent.mailbox_client._poll_interval = WORKER_MAILBOX_POLL_SECONDS
     addresses = {role: agent.address for role, agent in agents.items()}
     rpcs = {role: AgentRpc(addresses) for role in agents}
     contexts: dict[str, Context] = {}
@@ -202,9 +211,15 @@ def build_system(
         text = _strip_self_mention(_extract_text(msg), guardian.address)
         if not text:
             return
+        received = time.perf_counter()
+        log.info("Chat from %s: %r", sender[:16], text[:120])
 
         async def say(reply: cards.Reply) -> None:
+            sent = time.perf_counter()
             await ctx.send(sender, to_chat_message(reply))
+            now = time.perf_counter()
+            log.info("Reply to %s at +%.1fs (send took %.1fs): %r", sender[:16], now - received, now - sent,
+                     reply.text[:60])
 
         await chat.on_message(sender, text, say)
 
