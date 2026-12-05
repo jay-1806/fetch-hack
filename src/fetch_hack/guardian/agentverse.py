@@ -41,6 +41,7 @@ get cut off, productive ones get funded, and you get back what wasn't spent.
 ## What you can ask
 - "Triage today's security alerts"
 - "Check our SIEM alerts, keep it under $30"
+- "Triage today's security alerts under $40 and start now" (skips the plan check)
 
 Guardian shows you a plan and a budget, runs the team when you approve, posts
 progress, asks you when a case gets stuck, and ends with a report and a final bill.
@@ -57,6 +58,7 @@ Costs are priced at enterprise model rates ($15 / $75 per million input / output
 
 STARTER_PROMPTS = [
     "Triage today's security alerts",
+    "Triage today's security alerts under $40 and start now",
     "Check our SIEM alerts, keep it under $30",
     "What can you do?",
 ]

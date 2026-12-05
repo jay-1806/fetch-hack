@@ -108,7 +108,9 @@ guides. No Inspector clicks are needed.
    the `Keep render awake` GitHub Action then pings it too, once this is on
    the default branch.
 6. In ASI:One, search for **Guardian** or @mention its address, then say
-   *"Triage today's security alerts"*.
+   *"Triage today's security alerts"*. For a faster demo, add *"and start now"*
+   to skip the plan check; the run then takes about 15 seconds on Render's free
+   plan, including one pause for your decision.
 
 The blueprint sets `GUARDIAN_OPEN_ACCESS=1`, so every sender can run jobs
 with no limits. To limit usage instead, remove it and set
