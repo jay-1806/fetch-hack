@@ -307,7 +307,8 @@ class Investigator(Worker):
                 return stop(refusal)
             verdict, confidence, action = rule_verdict(case, intel, evidence)
 
-        summary = await self.explain(task, transport, case, evidence, verdict, action, state)
+        summary = await self.explain(task, transport, case, evidence, verdict, action, state,
+                                     use_model=payload.get("use_model", True))
         if isinstance(summary, GuardianMessage):
             return stop(summary)
         output = {"case": case, "evidence": evidence, "verdict": verdict, "confidence": confidence,
@@ -330,7 +331,8 @@ class Investigator(Worker):
         return f"SSO and VPN logs have no record of {case.get('ip') or case['subject']}."
 
     async def explain(self, task: TaskAssign, transport: Transport, case: dict[str, Any], evidence: list[str],
-                      verdict: str, action: str, state: dict[str, int]) -> str | GuardianMessage:
+                      verdict: str, action: str, state: dict[str, int], *,
+                      use_model: bool = True) -> str | GuardianMessage:
         fallback = f"{case['rule']} from {case['subject']}: {verdict}. {action}"
         prompt = (
             "You are a security analyst. In one or two plain sentences, explain this verdict to a "
@@ -341,7 +343,7 @@ class Investigator(Worker):
                                estimate=bill_for(self.role, prompt_text=prompt).nanos)
         if not isinstance(reply, SpendGrant):
             return reply
-        answer = await self.llm.complete(prompt, max_tokens=120) if self.llm else None
+        answer = await self.llm.complete(prompt, max_tokens=120) if self.llm and use_model else None
         text = answer.text if answer else fallback
         if answer:
             actual = bill_for(self.role, prompt_tokens=answer.prompt_tokens, output_tokens=answer.completion_tokens).nanos

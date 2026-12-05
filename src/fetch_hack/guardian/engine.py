@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -32,7 +34,13 @@ from .transport import Transport
 from .workers import FALSE_ALARM, NEEDS_HUMAN, REAL_THREAT, new_id
 
 RUNS_PER_DAY_AT_SCALE = 50
-INVESTIGATION_CONCURRENCY = 4
+# Cases mostly wait on the model API, so all of them run at once.
+INVESTIGATION_CONCURRENCY = 48
+# Only the most severe cases get a model-written explanation; the rest use the written rules.
+# The asi1 key allows about 200 requests per window, so this keeps many demo runs possible.
+MODEL_EXPLAINED_CASES = 6
+
+log = logging.getLogger(__name__)
 
 Say = Callable[[cards.Reply], Awaitable[None]]
 
@@ -71,6 +79,13 @@ class RunEngine:
         self._unreported: list[BudgetEvent] = []
         self.spent_so_far = 0
         self.stopped = False
+        self._clock = time.perf_counter()
+
+    def _lap(self, what: str) -> float:
+        now = time.perf_counter()
+        took, self._clock = now - self._clock, now
+        log.info("Run %s: %s took %.1fs", self.run_id, what, took)
+        return took
 
     async def on_event(self, event: BudgetEvent) -> None:
         self.events.append(event)
@@ -127,6 +142,7 @@ class RunEngine:
             return RunOutcome("failed", statement=statement)
 
     async def _execute(self) -> RunOutcome:
+        started = time.perf_counter()
         allocations = self.quote.allocations(self.cap_nanos)
         await self._control(OpenRun(
             request_id=new_id(), run_id=self.run_id, cap_nanos=self.cap_nanos,
@@ -134,55 +150,67 @@ class RunEngine:
             leftover_to=self.playbook.leftover_to,
         ))
         split = ", ".join(f"{name} {usd(amount)}" for name, amount in allocations["stages"].items())
+        team = ", ".join(m.name for m in self.playbook.team)
+        # Few, larger messages: every chat message is a round trip through the Agentverse mailbox.
         await self.say(cards.Reply(
-            f"Run {self.run_id} started with a hard cap of {usd(self.cap_nanos)}.\n"
+            f"Approved. I hired {team}. Run {self.run_id} started with a hard cap of {usd(self.cap_nanos)}.\n"
             f"Budget split: {split}, reserve {usd(allocations['reserve'])}.\n"
-            "Step 1 of 4: the Triage Lead is reading every alert..."
+            "Steps 1-2 of 4: the Triage Lead is reading every alert and the Enricher is checking every outside IP. "
+            "The whole run takes about 10-20 seconds."
         ))
+        self._lap("opening the run")
 
         triage = await self._assign("triage_lead", "triage", {"dataset": self.quote.dataset})
         if triage.status != "done":
             return await self._finish_early(f"Triage stopped: {triage.note}")
         tri = json.loads(triage.output)
         await self._close_stage("triage")
-        await self.say(cards.Reply(
+        self._lap(f"triage of {tri['total_alerts']} alerts")
+        triage_line = (
             f"Triage Lead read {tri['total_alerts']} alerts for {usd(triage.spent_nanos)}: dropped {tri['dropped']} "
             f"as known noise and grouped the other {tri['kept']} into {len(tri['cases'])} cases."
-            f"{self._money_moves()}\nStep 2 of 4: the Enricher is looking up every outside IP address..."
-        ))
+            f"{self._money_moves()}"
+        )
 
         enrich = await self._assign("enricher", "enrichment", {"ip_refs": tri["ip_refs"]})
         intel: dict[str, Any] = json.loads(enrich.output).get("intel", {})
         enr = json.loads(enrich.output)
         await self._close_stage("enrichment")
+        self._lap(f"enrichment of {enr.get('lookups', 0)} IPs")
         sources = ", ".join(f"{n} from {src}" for src, n in enr.get("sources", {}).items()) or "none"
         await self.say(cards.Reply(
+            f"{triage_line}\n"
             f"Enricher checked {enr.get('lookups', 0)} unique IP addresses for {usd(enrich.spent_nanos)} ({sources}). "
             f"{enr.get('repeats', 0)} repeat lookups were blocked by the Treasury and answered from cache for free."
-            f"{self._money_moves()}\nStep 3 of 4: the Investigator is working {len(tri['cases'])} cases..."
+            f"{self._money_moves()}\nStep 3 of 4: the Investigator is working all {len(tri['cases'])} cases at once..."
         ))
 
         results, needs_human = await self._investigate(tri["cases"], intel)
+        self._lap(f"investigation of {len(tri['cases'])} cases")
         if self.stopped:
             return await self._finish_early("You stopped the run.", results, needs_human, tri)
         await self._close_stage("investigation")
         threats = sum(1 for r in results if r["verdict"] == REAL_THREAT)
-        await self.say(cards.Reply(
+        investigation_line = (
             f"Investigation done: {threats} real threats, "
             f"{sum(1 for r in results if r['verdict'] == FALSE_ALARM)} false alarms, "
-            f"{len(needs_human)} flagged for a human.{self._money_moves()}\n"
-            "Step 4 of 4: the Reporter is writing your report..."
-        ))
+            f"{len(needs_human)} flagged for a human.{self._money_moves()}"
+        )
 
         report_payload = self._report_payload(tri, results, needs_human)
         report = await self._assign("reporter", "reporting", report_payload)
         rep = json.loads(report.output)
         await self._close_stage("reporting")
         statement = json.loads((await self._control(CloseRun(request_id=new_id(), run_id=self.run_id))).data)
+        self._lap("report and final bill")
+        log.info("Run %s: finished in %.1fs", self.run_id, time.perf_counter() - started)
         outcome = RunOutcome("done", statement, rep.get("report", ""), rep.get("summary", ""),
                              results, needs_human)
-        await self.say(cards.Reply(f"Report\n\n{rep.get('summary', '')}\n\n{rep.get('report', '')}"))
-        await self.say(self.bill_reply(outcome))
+        bill = self.bill_reply(outcome)
+        await self.say(cards.Reply(
+            f"{investigation_line}\n\nReport\n\n{rep.get('summary', '')}\n\n{rep.get('report', '')}\n\n{bill.text}",
+            bill.card,
+        ))
         return outcome
 
     async def _investigate(self, cases: list[dict[str, Any]], intel: dict[str, Any]
@@ -192,24 +220,15 @@ class RunEngine:
             for key in case["users"] + case["hosts"]:
                 by_person.setdefault(key, []).append(case["case_id"])
         semaphore = asyncio.Semaphore(INVESTIGATION_CONCURRENCY)
-        done_count = 0
-        milestones = {max(1, round(len(cases) * f)) for f in (0.25, 0.5, 0.75)}
+        explained = {case["case_id"] for case in cases[:MODEL_EXPLAINED_CASES]}
 
         async def work(case: dict[str, Any], extra: dict[str, Any] | None = None) -> TaskResult:
-            nonlocal done_count
             related = sorted({cid for key in case["users"] + case["hosts"] for cid in by_person.get(key, [])
                               if cid != case["case_id"]})
             payload = {"case": case, "intel": intel.get(case.get("ip") or ""), "related_cases": related,
-                       **(extra or {})}
+                       "use_model": case["case_id"] in explained, **(extra or {})}
             async with semaphore:
-                result = await self._assign("investigator", "investigation", payload)
-            if extra is None:
-                done_count += 1
-                if done_count in milestones and done_count < len(cases):
-                    await self.say(cards.Reply(
-                        f"Investigated {done_count} of {len(cases)} cases. Spent so far: {usd(self.spent_so_far)}."
-                    ))
-            return result
+                return await self._assign("investigator", "investigation", payload)
 
         task_results = list(await asyncio.gather(*(work(case) for case in cases)))
         finished: list[dict[str, Any]] = []
@@ -234,7 +253,9 @@ class RunEngine:
                                         "subject": case["subject"], "reason": result.note or "Stopped."})
             if not paused:
                 break
+            self._lap(f"investigation until {len(paused)} case(s) paused")
             decision = await self.decide(paused)
+            self._lap("waiting for your decision")
             if decision.action == "stop":
                 self.stopped = True
                 await self._control(StopRun(request_id=new_id(), run_id=self.run_id, reason="Stopped by user."))
@@ -249,7 +270,6 @@ class RunEngine:
                                  "subject": p["case"]["subject"],
                                  "reason": f"Skipped by you after: {p['pause']['reason']}"} for p in paused]
                 break
-            await self.say(cards.Reply(f"Resuming {len(paused)} case(s) with the extra money..."))
             task_results = list(await asyncio.gather(*(
                 work(p["case"], {"resume": p["pause"]["kind"] == "loop", "evidence": p["evidence"]})
                 for p in paused

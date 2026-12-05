@@ -22,7 +22,9 @@ from fetch_hack.guardian.agents import _NoRegistration, build_system
 from fetch_hack.guardian.alerts import generate_sample_alerts
 from fetch_hack.guardian.cards import Reply
 from fetch_hack.guardian.chat import AccessPolicy, GuardianChat, parse_intent
+from fetch_hack.guardian.engine import MODEL_EXPLAINED_CASES
 from fetch_hack.guardian.intel import IntelClient, assess
+from fetch_hack.guardian.llm import Llm, LlmReply
 from fetch_hack.guardian.messages import (
     BudgetEvent,
     CloseRun,
@@ -244,7 +246,8 @@ class GuardianChatTests(IsolatedAsyncioTestCase):
         self.assertTrue(bill.card.terminal)
         texts = "\n".join(r.text for r in self.replies)
         self.assertIn("Money move:", texts)
-        self.assertIn("0 flagged for a human", texts)
+        self.assertIn("0 flagged for a human", bill.text)
+        self.assertIn("Final bill", bill.text)
         outcome = self.chat.sessions["agent1user"].outcome
         self.assertEqual(outcome.status, "done")
         s = outcome.statement
@@ -252,6 +255,49 @@ class GuardianChatTests(IsolatedAsyncioTestCase):
         self.assertEqual(s["extra_approved_nanos"], D("4"))
         self.assertEqual(s["loops_stopped"], 4)
         self.assertGreater(s["cache_hits"], 200)
+
+    async def test_start_now_skips_the_plan_card(self) -> None:
+        await self.send("Triage today's security alerts under $40 and start now")
+        pause = await self.wait_for_card("detail")
+        self.assertFalse(any(r.card and r.card.kind == "review" for r in self.replies))
+        self.assertIn("$40.00", self.replies[0].text)
+        self.assertIn("4 case(s)", pause.text)
+        await self.send("1")
+        await self.wait_for_card("custom")
+        await self.finish()
+        self.assertEqual(self.chat.sessions["agent1user"].outcome.status, "done")
+
+    async def test_model_is_only_asked_about_the_most_severe_cases(self) -> None:
+        prompts: list[str] = []
+
+        class CountingLlm(Llm):
+            def __init__(self) -> None:
+                pass
+
+            async def complete(self, prompt: str, max_tokens: int = 250) -> LlmReply | None:
+                prompts.append(prompt)
+                return LlmReply("Model says this matters.", 100, 20)
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        transport = build_local_team(BudgetLedger(Path(directory.name) / "m.db"), intel=IntelClient(offline=True),
+                                     llm=CountingLlm())
+        self.chat = GuardianChat(lambda: transport)
+        await self.send("triage alerts and start now")
+        await self.wait_for_card("detail")
+        await self.send("1")
+        await self.wait_for_card("custom")
+        await self.finish()
+        outcome = self.chat.sessions["agent1user"].outcome
+        explained = [c for c in outcome.cases + outcome.needs_human if c.get("summary") == "Model says this matters."]
+        self.assertEqual(len(explained), MODEL_EXPLAINED_CASES)
+        self.assertEqual(len(prompts), MODEL_EXPLAINED_CASES + 1)
+
+    async def test_start_now_over_the_demo_limit_shows_the_plan(self) -> None:
+        self.chat = self.make_chat(AccessPolicy(demo_mode=True, demo_max_budget_nanos=D("20")))
+        await self.send("triage alerts for $500 and start now")
+        await self.wait_for_card("review")
+        self.assertEqual(self.chat.sessions["agent1user"].state, "quoted")
 
     async def test_skip_flags_cases_for_a_human(self) -> None:
         await self.send("check the SIEM alerts with a $35 budget")

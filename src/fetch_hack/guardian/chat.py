@@ -42,6 +42,9 @@ _WORDS = {
     "bill": ("bill", "report", "receipt", "invoice", "summary"),
     "help": ("help", "hello", "hi", "hey", "what can you do", "who are you", "start over"),
 }
+# Said together with a job, these skip the plan card and start right away (one less ASI:One round trip).
+_GO = ("and start", "start now", "start right away", "start it", "go ahead", "run it", "run now", "right away",
+       "approve", "approved", "pre-approve", "pre-approved", "no need to ask", "just do it", "do it now")
 _SECURITY = ("security", "alert", "siem", "soc", "triage", "threat", "intrusion", "ip address", "firewall")
 
 
@@ -50,6 +53,7 @@ class Intent:
     action: Action
     budget_nanos: int | None = None
     playbook: str | None = None
+    go: bool = False
 
 
 def _has(text: str, phrases: tuple[str, ...]) -> bool:
@@ -95,7 +99,7 @@ def parse_intent(text: str, state: str) -> Intent:
         if _has(lower, _WORDS["approve"]):
             return Intent("approve", budget)
     if playbook:
-        return Intent("pick", budget, playbook)
+        return Intent("pick", budget, playbook, go=_has(lower, _GO))
     for action in ("status", "bill", "help"):
         if _has(lower, _WORDS[action]):
             return Intent(action)
@@ -159,7 +163,8 @@ class GuardianChat:
             case "help" | "unknown" if session.state in ("idle", "done", "quoted"):
                 await say(self._intro(intent.action == "unknown"))
             case "pick":
-                await self._plan(sender, session, intent.budget_nanos, say)
+                if await self._plan(sender, session, intent.budget_nanos, say, quiet=intent.go) and intent.go:
+                    await self._start(sender, session, say)
             case "budget":
                 if session.state in ("idle", "done"):
                     await self._plan(sender, session, intent.budget_nanos, say)
@@ -203,6 +208,7 @@ class GuardianChat:
             "team of agents, pay them only while they make progress, cut off any agent that gets stuck, "
             "and refund whatever is not spent.\n\n"
             "Try: \"Triage today's security alerts\" or \"Check our SIEM alerts, keep it under $30\".\n"
+            "Add \"and start now\" to skip the plan check and run right away.\n"
             "1. Security alert triage (4 agents)"
         )
         return cards.Reply(text, cards.playbook_picker(items))
@@ -235,21 +241,26 @@ class GuardianChat:
         return None
 
     async def _plan(self, sender: str, session: Session, budget: int | None, say: Say,
-                    requote: bool = False) -> None:
+                    requote: bool = False, quiet: bool = False) -> bool:
+        """Quote the job. Returns True when the plan is ready to start as asked."""
         if session.state in ("running", "paused"):
             await say(self._busy(session))
-            return
+            return False
         if not requote or session.quote is None:
             session.quote = self.quote_fn()
             session.run_id = uuid.uuid4().hex[:8]
         quote = session.quote
         cap = budget if budget is not None else quote.suggested_cap_nanos
+        ready = True
         if error := self._check_cap(sender, cap):
             await say(cards.Reply(error))
             cap = min(quote.suggested_cap_nanos, self.policy.demo_max_budget_nanos)
+            ready = False
         session.cap_nanos = cap
         session.state = "quoted"
-        await say(self.plan_reply(session))
+        if not (quiet and ready):
+            await say(self.plan_reply(session))
+        return ready
 
     def plan_reply(self, session: Session) -> cards.Reply:
         quote = session.quote
@@ -311,8 +322,6 @@ class GuardianChat:
                            say=say, decide=decide, more_nanos=self.more_per_case_nanos)
         session.engine = engine
         self._engines[session.run_id] = engine
-        team = ", ".join(m.name for m in session.quote.playbook.team)
-        await say(cards.Reply(f"Approved. I hired {team}. Updates will follow as each agent finishes."))
 
         async def run() -> RunOutcome:
             try:
@@ -338,8 +347,8 @@ class GuardianChat:
                     "Reply 2 to skip those cases or 3 to stop."))
                 return
             session.cap_nanos = total
-        labels = {"more": f"Approved {usd(extra)} more per case.", "skip": "Skipping those cases.",
-                  "stop": "Stopping the run."}
+        labels = {"more": f"Approved {usd(extra)} more per case. Resuming {len(session.paused)} case(s) now...",
+                  "skip": "Skipping those cases.", "stop": "Stopping the run."}
         session.decision.set_result(Decision(action, extra))
         session.state = "running"
         await say(cards.Reply(labels[action]))

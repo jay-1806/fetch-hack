@@ -7,11 +7,14 @@ Without a key (or if a call fails) they fall back to written rules.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from openai import AsyncOpenAI, OpenAIError
 
 from ..metered import DEFAULT_MODEL, create_asi1_client
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +43,8 @@ class Llm:
                 max_tokens=max_tokens,
                 extra_body={"enable_thinking": False},
             )
-        except OpenAIError:
+        except OpenAIError as exc:
+            log.warning("asi1 call failed, using the written fallback: %s", exc)
             return None
         usage = getattr(response, "usage", None)
         choices = getattr(response, "choices", None)
