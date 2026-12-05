@@ -21,6 +21,7 @@ from .metered import (
     RunResult,
     format_nanos_usd,
 )
+from .workflow import Workflow
 
 MAX_ACTIVE_CHATS = 256
 DEFAULT_DB_PATH = Path("ticket-budgets.sqlite3")
@@ -75,6 +76,7 @@ class ChatHandler:
     ) -> None:
         self.service = service
         self.allowed_senders = allowed_senders
+        self.workflow = Workflow(service)
         self._selections: dict[tuple[str, str], str] = {}
 
     def selected_ticket(self, sender: str, session_id: str) -> str | None:
@@ -93,7 +95,9 @@ class ChatHandler:
     def _help_text() -> str:
         return (
             "Commands: list | select <TICKET> | budget <USD> | run | status\n"
-            f"Minimum reservation per run: {format_nanos_usd(MAX_RESERVATION_NANOS)}."
+            "OPS-42 workflow: work | work stall | history | recommend\n"
+            "Escalations: approve <new total USD> | plan <focused or verified> | decline | cancel\n"
+            f"Maximum reservation per paid action: {format_nanos_usd(MAX_RESERVATION_NANOS)}."
         )
 
     async def handle_command(
@@ -103,8 +107,10 @@ class ChatHandler:
         msg_id: str,
         text: str,
     ) -> str:
+        if text.strip().lower() == "whoami":
+            return f"Your ACP sender address is {sender}."
         if self.allowed_senders is not None and sender not in self.allowed_senders:
-            return "This demo is limited to configured sender addresses."
+            return "This demo is limited to configured sender addresses. Send 'whoami' to get yours."
         stripped = text.strip()
         if not stripped:
             return self._help_text()
@@ -162,6 +168,15 @@ class ChatHandler:
                 return str(exc)
             return _format_run_summary(result)
 
+        if cmd in {"work", "history", "recommend", "approve", "plan", "decline", "cancel"}:
+            try:
+                ticket_id = self._require_selection(sender, session_id)
+                return await self.workflow.command(
+                    sender, ticket_id, msg_id, cmd, stripped[len(parts[0]):].strip()
+                )
+            except ValueError as exc:
+                return str(exc)
+
         return self._help_text()
 
 
@@ -218,8 +233,8 @@ def build_agent(
 
     agent = Agent(
         name="fetch_hack_metered",
-        description="Run one metered action on a simulated Jira ticket. "
-        "Commands: list, select OPS-42, budget 0.05, run, status.",
+        description="Review agent budgets, fix a simulated Jira CI failure, and see audited spending. "
+        "Commands: list, select OPS-42, budget 0.20, work, history, recommend.",
         mailbox=mailbox,
         seed=seed,
         publish_agent_details=mailbox,

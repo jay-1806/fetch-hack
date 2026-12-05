@@ -116,7 +116,7 @@ def create_asi1_client(api_key: str) -> AsyncOpenAI:
 
 
 class MeteredService:
-    """Coordinates fixed-prompt metered ASI:One actions against BudgetLedger."""
+    """Coordinates metered ASI:One actions against BudgetLedger."""
 
     def __init__(
         self,
@@ -190,6 +190,12 @@ class MeteredService:
 
     async def run_ticket(self, sender: str, ticket_id: str, operation_id: str) -> RunResult:
         ticket = self.get_ticket(ticket_id)
+        return await self.run_action(sender, ticket_id, operation_id, ticket.prompt)
+
+    async def run_action(
+        self, sender: str, ticket_id: str, operation_id: str, prompt: str
+    ) -> RunResult:
+        ticket = self.get_ticket(ticket_id)
         issue = self.namespaced_issue(sender, ticket.ticket_id)
         if not operation_id.strip():
             raise BudgetError("Missing operation identifier.")
@@ -220,7 +226,7 @@ class MeteredService:
         try:
             response = await self._client.chat.completions.create(
                 model=DEFAULT_MODEL,
-                messages=[{"role": "user", "content": ticket.prompt}],
+                messages=[{"role": "user", "content": prompt}],
                 max_tokens=MAX_COMPLETION_TOKENS,
                 extra_body={"enable_thinking": False},
             )
