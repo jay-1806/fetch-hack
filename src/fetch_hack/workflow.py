@@ -18,7 +18,12 @@ from .metered import (
     format_nanos_usd,
     parse_usd_to_nanos,
 )
-from .repo_demo import RepoConfig, auto_context_for_issue, execute_repo_run
+from .repo_demo import (
+    RepoConfig,
+    auto_context_for_issue,
+    execute_repo_run,
+    tracked_python_files,
+)
 
 TICKET = "OPS-42"
 ACTION_BOUND = MAX_RESERVATION_NANOS
@@ -151,7 +156,11 @@ class Workflow:
             artifacts = self.repo_config.artifacts_dir
             repro_candidate = artifacts / f"repro_{num}.py"
             repro_path = repro_candidate if repro_candidate.is_file() else None
-            allowlist = set(self.repo_config.allowlist)
+            allowlist = (
+                set(self.repo_config.allowlist)
+                if self.repo_config.allowlist
+                else await asyncio.to_thread(tracked_python_files, self.repo_config.checkout)
+            )
             ctx_candidate = artifacts / f"context_{num}.txt"
             if ctx_candidate.is_file():
                 context_text = await asyncio.to_thread(ctx_candidate.read_text, encoding="utf-8")
@@ -180,6 +189,9 @@ class Workflow:
                 agy_bin=self.repo_config.agy_bin,
                 budget_text=None,
                 publish_dest=self.repo_config.publish_to,
+                pythonpath=self.repo_config.pythonpath,
+                test_args=self.repo_config.test_args,
+                allow_tools=self.repo_config.allow_tools,
             )
             if run is None:
                 return f"Could not start Work Run for {ticket_id}."

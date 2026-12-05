@@ -145,10 +145,27 @@ class ChatHandler:
 
         if cmd == "list":
             current = self.selected_ticket(sender, session_id)
+            query = stripped[len(parts[0]):].strip().lower()
+            tickets = self.service.list_tickets()
+            if query:
+                tickets = [
+                    t for t in tickets
+                    if query in t.ticket_id.lower() or query in t.title.lower()
+                ]
             lines = ["Available Work Tickets:"]
-            for ticket in self.service.list_tickets():
+            shown = 0
+            limit = 20
+            for ticket in tickets:
+                if ticket.ticket_id != current and shown >= limit:
+                    continue
                 marker = " (selected)" if ticket.ticket_id == current else ""
                 lines.append(f"- {ticket.ticket_id}: {ticket.title}{marker}")
+                if ticket.ticket_id != current:
+                    shown += 1
+            if len(tickets) > shown + (1 if current and any(t.ticket_id == current for t in tickets) else 0):
+                lines.append(
+                    f"... showing {limit} of {len(tickets)} matches. Use 'list <keyword>' or 'select <number>'."
+                )
             return "\n".join(lines)
 
         if cmd == "select":

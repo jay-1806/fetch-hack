@@ -608,3 +608,112 @@ class RepoChatIntegrationTests(IsolatedAsyncioTestCase):
                 self.assertIsNotNone(loaded_cfg)
                 assert loaded_cfg is not None
                 self.assertEqual(loaded_cfg.publish_to, "yash-kalathiya/more-itertools")
+                self.assertTrue(loaded_cfg.allow_tools)
+
+            # Verify PyYAML-style layout auto-detection and tracked_python_files
+            pyyaml_like = root / "pyyaml_like"
+            (pyyaml_like / "lib" / "yaml").mkdir(parents=True)
+            (pyyaml_like / "tests" / "legacy_tests").mkdir(parents=True)
+            (pyyaml_like / "lib" / "yaml" / "__init__.py").write_text("", encoding="utf-8")
+            (pyyaml_like / "tests" / "legacy_tests" / "test_all.py").write_text("", encoding="utf-8")
+            _git_run(pyyaml_like, "init")
+            _git_run(pyyaml_like, "add", ".")
+            _git_run(
+                pyyaml_like,
+                "-c", "user.name=Test",
+                "-c", "user.email=test@example.com",
+                "-c", "commit.gpgsign=false",
+                "commit", "--no-verify", "-m", "init",
+            )
+            pypath, targs = repo_demo.detect_test_runner(pyyaml_like)
+            self.assertEqual(pypath, ("/repo/lib", "/repo/tests/legacy_tests"))
+            self.assertEqual(targs, ("/repo/tests/legacy_tests/test_all.py",))
+            self.assertIn("lib/yaml/__init__.py", repo_demo.tracked_python_files(pyyaml_like))
+
+    async def test_execute_repo_run_allow_tools_captures_git_diff_from_clone(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            _init_sample_repo(checkout)
+            db_path = root / "tools.sqlite3"
+            issues_path = root / "issues.json"
+            issues_path.write_text(
+                json.dumps([
+                    {
+                        "number": 1032,
+                        "title": "Pure SafeLoader resolves !-tagged empty scalar to None",
+                        "body": "Empty tagged scalar should return '' instead of None.",
+                        "html_url": "https://github.com/yaml/pyyaml/issues/1032",
+                    }
+                ]),
+                encoding="utf-8",
+            )
+
+            async def handler(request: httpx.Request) -> httpx.Response:
+                body_req = json.loads(request.content)
+                prompt_text = body_req["messages"][0]["content"]
+                reply = "APPROVE" if "Budget Reviewer" in prompt_text else "Check scalar tag resolution."
+                return httpx.Response(200, json={
+                    "id": "resp-tools",
+                    "created": 1,
+                    "object": "chat.completion",
+                    "model": "asi1-mini",
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}],
+                    "usage": {
+                        "prompt_tokens": 100,
+                        "completion_tokens": 20,
+                        "total_tokens": 120,
+                        "prompt_tokens_details": {"cached_tokens": 0},
+                    },
+                })
+
+            client = AsyncOpenAI(
+                api_key="test-key",
+                base_url="https://metering.example/v1",
+                max_retries=0,
+                http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            )
+            self.addAsyncCleanup(client.close)
+
+            tickets, issues_by_id = repo_demo.load_repo_tickets(db_path, "yaml/pyyaml", issues_path)
+            tid = repo_demo.ticket_id_for("yaml/pyyaml", 1032)
+            service = MeteredService(BudgetLedger(db_path), client=client, tickets=tickets)
+            service.set_budget("sender-1", tid, "0.20")
+
+            def fake_hydrogen(agy_bin, prompt, timeout=180, *, cwd=None, allow_tools=False):
+                if allow_tools and cwd is not None:
+                    (cwd / "pkg" / "mod.py").write_text("def greet():\n    return 'fixed'\n", encoding="utf-8")
+                    return "Fixed pkg/mod.py and verified."
+                return "PASS\nClean fix."
+
+            with (
+                patch.object(repo_demo, "run_hydrogen", side_effect=fake_hydrogen),
+                patch.object(
+                    repo_demo,
+                    "run_sandbox_checks",
+                    side_effect=lambda *a, baseline=False, **kw: (
+                        (True, "No repro\n", "") if baseline else (True, "", "TESTS: 1280\n")
+                    ),
+                ),
+            ):
+                run, rc = await repo_demo.execute_repo_run(
+                    service=service,
+                    history=History(db_path),
+                    owner="owner-1",
+                    sender="sender-1",
+                    repo="yaml/pyyaml",
+                    issue=issues_by_id[tid],
+                    msg_id="msg-tools-1",
+                    checkout=checkout,
+                    repro_path=None,
+                    context_text="",
+                    allowlist=None,
+                    patch_out=root / "solution_1032.diff",
+                    agy_bin=Path("/usr/bin/agy"),
+                    allow_tools=True,
+                )
+            self.assertEqual(rc, 0)
+            assert run is not None
+            self.assertEqual(run.state, "succeeded")
+            self.assertEqual(run.data["changed_files"], ["pkg/mod.py"])
+            self.assertEqual(run.data["test_counts"], "1280 passed")
