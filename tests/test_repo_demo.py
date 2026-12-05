@@ -573,6 +573,15 @@ class RepoChatIntegrationTests(IsolatedAsyncioTestCase):
                 self.assertIn("succeeded", work_reply)
                 self.assertIn("Draft PR: https://github.com/yash-kalathiya/more-itertools/pull/1", work_reply)
 
+                repeat_reply = await chat.handle_command("agent-user", "sess-1", "m5-repeat", "work")
+                self.assertIn("already done; no need to implement it again", repeat_reply)
+                self.assertIn("https://github.com/yash-kalathiya/more-itertools/pull/1", repeat_reply)
+
+                listed_done = await chat.handle_command("agent-user", "sess-1", "m5-list", "list")
+                self.assertIn("GH_EBE291DB-1336: Fix sample function case 1336 (selected, done)", listed_done)
+                selected_done = await chat.handle_command("agent-user", "sess-1", "m5-select", "select 1336")
+                self.assertIn("Already done", selected_done)
+
                 hist_reply = await chat.handle_command("agent-user", "sess-1", "m6", "history")
                 self.assertIn("GH_EBE291DB-1336 (#1336)", hist_reply)
 
@@ -717,3 +726,26 @@ class RepoChatIntegrationTests(IsolatedAsyncioTestCase):
             self.assertEqual(run.state, "succeeded")
             self.assertEqual(run.data["changed_files"], ["pkg/mod.py"])
             self.assertEqual(run.data["test_counts"], "1280 passed")
+
+            with patch.object(
+                repo_demo, "run_hydrogen", side_effect=AssertionError("should not re-implement done ticket")
+            ):
+                repeat_run, repeat_rc = await repo_demo.execute_repo_run(
+                    service=service,
+                    history=History(db_path),
+                    owner="owner-1",
+                    sender="sender-1",
+                    repo="yaml/pyyaml",
+                    issue=issues_by_id[tid],
+                    msg_id="msg-tools-2",
+                    checkout=checkout,
+                    repro_path=None,
+                    context_text="",
+                    allowlist=None,
+                    patch_out=root / "solution_1032.diff",
+                    agy_bin=Path("/usr/bin/agy"),
+                    allow_tools=True,
+                )
+            self.assertEqual(repeat_rc, 0)
+            assert repeat_run is not None
+            self.assertEqual(repeat_run.id, run.id)
