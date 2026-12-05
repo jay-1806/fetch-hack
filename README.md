@@ -20,8 +20,14 @@ need commands or a custom app.
 > **Guardian:** Paused: 4 cases stopped making progress, so I cut off their
 > funding. Give them $1 more each, skip them, or stop? *[decision card]*
 >
-> **Guardian:** Report and final bill: spent $29.12, refunded $14.88. The same
-> work without Guardian would have cost about $52.60. *[bill card]*
+> **Guardian:** 22 real threats (most urgent first), 20 false alarms closed.
+> Final bill: spent $28.92 of $44.00, refunded $15.08. The same work without
+> Guardian would have cost about $52.39. *[bill card]*
+
+**Try it now:** open [ASI:One](https://asi1.ai), search for **Guardian** (Agentverse
+handle `guardian-cfo`), and say *"Triage today's security alerts under $40 and
+start now"*. See [the submission details](docs/submission.md) and the
+[demo video tooling](video/README.md).
 
 ### The agents
 
@@ -37,7 +43,23 @@ with typed messages.
 | **Investigator** | Gathers evidence on each case and decides whether it is a real threat. |
 | **Reporter** | Writes a one-minute report that lists the most urgent actions first. |
 
-Agent addresses depend on `GUARDIAN_SEED` and are printed when the agents start.
+### Live agents on Agentverse
+
+All six agents are registered on Agentverse, each with its own profile, avatar,
+and README. Only Guardian accepts chat from people; the others are hired by Guardian.
+
+| Agent | Handle | Address |
+| --- | --- | --- |
+| Guardian | `guardian-cfo` | [`agent1q0wqncuzq4g2wujmtsmuclt0cf50y56w3yhggmcm0ekyh5mucuff2xr5ffj`](https://agentverse.ai/agents/details/agent1q0wqncuzq4g2wujmtsmuclt0cf50y56w3yhggmcm0ekyh5mucuff2xr5ffj/profile) |
+| Guardian Treasury | `guardian-treasury` | `agent1qgjkez8jlaj202m7vkxap39376du264hkq9clftkf0eytv04rpn3v2x4ych` |
+| Guardian Triage Lead | `guardian-triage-lead` | `agent1qwac4tvp0t33jnr9ekwm4s5700f4wrw2ueuk3q9umd5a4djwdnhxuv937xj` |
+| Guardian Enricher | `guardian-enricher` | `agent1qv52j4d87r299qk88aj2qy2zu488fh5w9r5k66r2qwzeuqt54eupzuut348` |
+| Guardian Investigator | `guardian-investigator` | `agent1qwee88n6x0534lmakhw55xks8xpcsuj40hy6tedww6w8xfdpq8835qsprww` |
+| Guardian Reporter | `guardian-reporter` | `agent1qf9yjt67ykpvqw47va6y0yhpkn7s3lttl5kmer6984st6hmcr37a6afghzw` |
+
+These addresses come from the `GUARDIAN_SEED` used on Render. If you run the
+agents with a different seed, they get different addresses, which are printed
+when the agents start.
 
 ### The Treasury's five money rules
 
