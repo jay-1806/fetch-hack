@@ -84,19 +84,42 @@ triage your own SIEM export, set `GUARDIAN_ALERTS_FILE` to a JSON list of
 alerts. Run `python -m fetch_hack.guardian.alerts out.json` to see the
 expected format.
 
-### Use it in ASI:One
+### Deploy to Agentverse (always on, via Render)
 
-1. Pick a private seed, then start the agents once with a mailbox:
-   `GUARDIAN_SEED=... GUARDIAN_MAILBOX=1 GUARDIAN_DEMO_MODE=1 uv run --locked python -m fetch_hack.guardian.agents`
-2. Open each agent's Inspector link from the terminal, sign in to Agentverse,
-   and choose **Connect → Mailbox**.
-3. Keep the agents running. In ASI:One, search for Guardian or @mention its
-   address, then say something like *"Triage today's security alerts"*.
+The agents run as one Render Background Worker. They connect to Agentverse
+through mailboxes and register themselves at startup with your Agentverse API
+key, following Fetch.ai's [programmatic registration](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation)
+and [Render](https://innovationlab.fetch.ai/resources/docs/agentverse/deploy-agent-on-agentverse-via-render)
+guides. No Inspector clicks are needed.
 
-`GUARDIAN_DEMO_MODE=1` lets anyone, including judges, run jobs, with limits of
-$100 per run and 5 runs per person (`GUARDIAN_DEMO_MAX_BUDGET`,
-`GUARDIAN_DEMO_MAX_RUNS`). Addresses listed in `GUARDIAN_ALLOWED_SENDERS` have
-no limits. Say `whoami` to Guardian to see your address.
+1. Create an [Agentverse API key](https://innovationlab.fetch.ai/resources/docs/agentverse/agentverse-api-key)
+   with write access to agents.
+2. In Render, choose **New → Blueprint** and pick this repository. Render
+   reads `render.yaml` and builds the `Dockerfile`.
+3. When Render asks, paste your `AGENTVERSE_API_KEY` and `ASI1_API_KEY`.
+   Render generates `GUARDIAN_SEED` for you; keep it so the addresses never
+   change.
+4. Open the worker's logs. You should see the six agent addresses and
+   `Agentverse registration: 6 of 6 agents registered.`
+5. In ASI:One, search for **Guardian** or @mention its address, then say
+   *"Triage today's security alerts"*.
+
+The blueprint sets `GUARDIAN_OPEN_ACCESS=1`, so every sender can run jobs
+with no limits. To limit usage instead, remove it and set
+`GUARDIAN_DEMO_MODE=1`, which allows $100 per run and 5 runs per person
+(`GUARDIAN_DEMO_MAX_BUDGET`, `GUARDIAN_DEMO_MAX_RUNS`), or set
+`GUARDIAN_ALLOWED_SENDERS`. Say `whoami` to Guardian to see your address.
+
+Render Background Workers need a paid instance type (Starter). To run the
+agents on your own machine instead:
+
+```sh
+GUARDIAN_SEED=<private seed> GUARDIAN_MAILBOX=1 GUARDIAN_OPEN_ACCESS=1 \
+AGENTVERSE_API_KEY=<key> uv run --locked python -m fetch_hack.guardian.agents
+```
+
+Without `AGENTVERSE_API_KEY`, open each agent's Inspector link from the
+terminal and choose **Connect → Mailbox**.
 
 Things to try: *"Check our SIEM alerts with a $15 budget"* (Guardian does the
 most important work first and asks before going over), then answer the pause

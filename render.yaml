@@ -1,0 +1,23 @@
+# Render Blueprint: runs Guardian and its five worker agents as one always-on
+# Background Worker. The agents reach Agentverse through mailboxes, so no
+# public HTTP endpoint is needed.
+services:
+  - type: worker
+    name: guardian-agents
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      # Private seed for all six agents. Render generates it once; keep it so
+      # the agent addresses never change.
+      - key: GUARDIAN_SEED
+        generateValue: true
+      - key: GUARDIAN_MAILBOX
+        value: "1"
+      - key: GUARDIAN_OPEN_ACCESS
+        value: "1"
+      # Set these two in the Render dashboard when you create the Blueprint.
+      - key: AGENTVERSE_API_KEY
+        sync: false
+      - key: ASI1_API_KEY
+        sync: false
