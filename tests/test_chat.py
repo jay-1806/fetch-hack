@@ -317,3 +317,20 @@ class ChatTests(IsolatedAsyncioTestCase):
         direct_reply = context.send.await_args_list[-1].args[1].content[0].text
         self.assertIn("Selected OPS-42", direct_reply)
         self.assertEqual(handler.selected_ticket("agent-allowed", str(session)), "OPS-42")
+
+    async def test_completed_work_skips_duplicate_implementation(self) -> None:
+        await self.command("budget 0.20", "budget")
+        self.model_reply = "retry-once"
+        first = await self.command("work", "first-run")
+        self.assertIn("succeeded", first)
+        calls_after_first = len(self.requests)
+
+        second = await self.command("work", "second-run")
+        self.assertIn("already done; no need to implement it again", second)
+        self.assertIn(first.split()[2], second)
+        self.assertEqual(len(self.requests), calls_after_first)
+
+        listed = await self.command("list", "list-done")
+        self.assertIn("(selected, done)", listed)
+        selected = await self.command("select OPS-42", "select-done")
+        self.assertIn("Already done", selected)
