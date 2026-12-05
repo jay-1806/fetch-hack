@@ -1,0 +1,252 @@
+"""ASI:One chat agent exposing metered Work Ticket actions."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from uagents import Agent, Context, Protocol
+from uagents_core.contrib.protocols.chat import (
+    ChatAcknowledgement,
+    ChatMessage,
+    EndSessionContent,
+    TextContent,
+    chat_protocol_spec,
+)
+
+from .budget import BudgetLedger, BudgetStatus
+from .metered import (
+    MAX_RESERVATION_NANOS,
+    MeteredService,
+    RunResult,
+    format_nanos_usd,
+)
+
+MAX_ACTIVE_CHATS = 256
+DEFAULT_DB_PATH = Path("ticket-budgets.sqlite3")
+_TRUTHY = {"1", "true", "yes", "on"}
+
+
+def _is_truthy(value: str | None) -> bool:
+    return bool(value and value.strip().lower() in _TRUTHY)
+
+
+def _extract_text(msg: ChatMessage) -> str:
+    parts = [
+        item.text.strip()
+        for item in msg.content
+        if isinstance(item, TextContent) and item.text.strip()
+    ]
+    return " ".join(parts).strip()
+
+
+def _format_budget_summary(ticket_id: str, status: BudgetStatus) -> str:
+    return (
+        f"Ticket {ticket_id} budget: "
+        f"limit {format_nanos_usd(status['limit_nanos'])}, "
+        f"spent {format_nanos_usd(status['spent_nanos'])}, "
+        f"reserved {format_nanos_usd(status['reserved_nanos'])}, "
+        f"available {format_nanos_usd(status['available_nanos'])}."
+    )
+
+
+def _format_run_summary(result: RunResult) -> str:
+    if result.outcome != "settled" or result.usage is None or result.budget is None:
+        return result.message
+    body = result.response_text if result.response_text else "(no response text)"
+    return (
+        f"Ticket: {result.ticket_id}\n"
+        f"Operation: {result.operation_id}\n"
+        f"Model: {result.model}\n"
+        f"Tokens: prompt={result.usage.prompt_tokens}, "
+        f"completion={result.usage.completion_tokens}, "
+        f"cached={result.usage.cached_tokens}\n"
+        f"Actual cost: {format_nanos_usd(result.usage.actual_nanos)}\n"
+        f"Remaining budget: {format_nanos_usd(result.budget['available_nanos'])}\n"
+        f"Response: {body}"
+    )
+
+
+class ChatHandler:
+    """Stateful command router with per-(sender, session) ticket selection."""
+
+    def __init__(
+        self, service: MeteredService, allowed_senders: frozenset[str] | None = None
+    ) -> None:
+        self.service = service
+        self.allowed_senders = allowed_senders
+        self._selections: dict[tuple[str, str], str] = {}
+
+    def selected_ticket(self, sender: str, session_id: str) -> str | None:
+        return self._selections.get((sender, session_id))
+
+    def end_session(self, sender: str, session_id: str) -> None:
+        self._selections.pop((sender, session_id), None)
+
+    def _require_selection(self, sender: str, session_id: str) -> str:
+        ticket_id = self.selected_ticket(sender, session_id)
+        if ticket_id is None:
+            raise ValueError("No ticket selected. Run 'list' then 'select OPS-42'.")
+        return ticket_id
+
+    @staticmethod
+    def _help_text() -> str:
+        return (
+            "Commands: list | select <TICKET> | budget <USD> | run | status\n"
+            f"Minimum reservation per run: {format_nanos_usd(MAX_RESERVATION_NANOS)}."
+        )
+
+    async def handle_command(
+        self,
+        sender: str,
+        session_id: str,
+        msg_id: str,
+        text: str,
+    ) -> str:
+        if self.allowed_senders is not None and sender not in self.allowed_senders:
+            return "This demo is limited to configured sender addresses."
+        stripped = text.strip()
+        if not stripped:
+            return self._help_text()
+
+        parts = stripped.split()
+        cmd = parts[0].lower()
+
+        if cmd == "help":
+            return self._help_text()
+
+        if cmd == "list":
+            current = self.selected_ticket(sender, session_id)
+            lines = ["Available Work Tickets:"]
+            for ticket in self.service.list_tickets():
+                marker = " (selected)" if ticket.ticket_id == current else ""
+                lines.append(f"- {ticket.ticket_id}: {ticket.title}{marker}")
+            return "\n".join(lines)
+
+        if cmd == "select":
+            if len(parts) != 2:
+                return "Usage: select <TICKET> (for example: select OPS-42)."
+            try:
+                ticket = self.service.get_ticket(parts[1])
+            except ValueError as exc:
+                return str(exc)
+            self.end_session(sender, session_id)
+            if len(self._selections) >= MAX_ACTIVE_CHATS:
+                del self._selections[next(iter(self._selections))]
+            self._selections[(sender, session_id)] = ticket.ticket_id
+            return f"Selected {ticket.ticket_id}: {ticket.title}."
+
+        if cmd == "budget":
+            if len(parts) != 2:
+                return "Usage: budget <USD> (for example: budget 0.05)."
+            try:
+                ticket_id = self._require_selection(sender, session_id)
+                status = self.service.set_budget(sender, ticket_id, parts[1])
+            except ValueError as exc:
+                return str(exc)
+            return _format_budget_summary(ticket_id, status)
+
+        if cmd == "status":
+            try:
+                ticket_id = self._require_selection(sender, session_id)
+                status = self.service.get_status(sender, ticket_id)
+            except ValueError as exc:
+                return str(exc)
+            return _format_budget_summary(ticket_id, status)
+
+        if cmd == "run":
+            try:
+                ticket_id = self._require_selection(sender, session_id)
+                result = await self.service.run_ticket(sender, ticket_id, msg_id)
+            except ValueError as exc:
+                return str(exc)
+            return _format_run_summary(result)
+
+        return self._help_text()
+
+
+def build_chat_protocol(handler: ChatHandler) -> Protocol:
+    """Create the ASI:One chat protocol bound to a ChatHandler."""
+    protocol = Protocol(spec=chat_protocol_spec)
+
+    @protocol.on_message(ChatMessage)
+    async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage) -> None:
+        await ctx.send(sender, ChatAcknowledgement(acknowledged_msg_id=msg.msg_id))
+        text = _extract_text(msg)
+        if any(isinstance(item, EndSessionContent) for item in msg.content):
+            handler.end_session(sender, str(ctx.session))
+        if not text:
+            return
+        reply = await handler.handle_command(
+            sender=sender,
+            session_id=str(ctx.session),
+            msg_id=str(msg.msg_id),
+            text=text,
+        )
+        await ctx.send(sender, ChatMessage(content=[TextContent(text=reply)]))
+
+    @protocol.on_message(ChatAcknowledgement)
+    async def on_chat_ack(ctx: Context, sender: str, msg: ChatAcknowledgement) -> None:
+        ctx.logger.debug("Acknowledged message %s from %s", msg.acknowledged_msg_id, sender)
+
+    return protocol
+
+
+def build_agent(
+    *,
+    service: MeteredService | None = None,
+    db_path: Path | None = None,
+    api_key: str | None = None,
+    seed: str | None = None,
+    mailbox: bool = False,
+    allowed_senders: frozenset[str] | None = None,
+) -> Agent:
+    """Construct the uAgent with the metered chat protocol."""
+    if mailbox and not (seed and seed.strip()):
+        raise ValueError("FETCH_HACK_SEED is required when FETCH_HACK_MAILBOX is enabled.")
+
+    if mailbox and not allowed_senders:
+        raise ValueError("FETCH_HACK_ALLOWED_SENDERS is required when using a mailbox.")
+
+    resolved_service = service
+    if resolved_service is None:
+        ledger = BudgetLedger(db_path or DEFAULT_DB_PATH)
+        resolved_service = MeteredService(ledger=ledger, api_key=api_key)
+
+    handler = ChatHandler(resolved_service, allowed_senders)
+    protocol = build_chat_protocol(handler)
+
+    agent = Agent(
+        name="fetch_hack_metered",
+        description="Run one metered action on a simulated Jira ticket. "
+        "Commands: list, select OPS-42, budget 0.05, run, status.",
+        mailbox=mailbox,
+        seed=seed,
+        publish_agent_details=mailbox,
+    )
+    agent.include(protocol, publish_manifest=mailbox)
+    return agent
+
+
+def main() -> None:
+    db_env = os.environ.get("FETCH_HACK_DB", "").strip()
+    db_path = Path(db_env) if db_env else DEFAULT_DB_PATH
+    api_key = os.environ.get("ASI1_API_KEY", "").strip() or None
+    seed = os.environ.get("FETCH_HACK_SEED", "").strip() or None
+    mailbox = _is_truthy(os.environ.get("FETCH_HACK_MAILBOX"))
+
+    allowed_senders = frozenset(
+        os.environ.get("FETCH_HACK_ALLOWED_SENDERS", "").replace(",", " ").split()
+    )
+    agent = build_agent(
+        allowed_senders=allowed_senders or None,
+        db_path=db_path,
+        api_key=api_key,
+        seed=seed,
+        mailbox=mailbox,
+    )
+    agent.run()
+
+
+if __name__ == "__main__":
+    main()
