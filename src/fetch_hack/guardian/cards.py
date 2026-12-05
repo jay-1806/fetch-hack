@@ -70,31 +70,33 @@ def plan_review(title: str, rows: list[tuple[str, str]], run_id: str, cap_text: 
 
 
 def pause_decision(title: str, rows: list[tuple[str, str]], run_id: str, more_text: str) -> Card:
+    # Button labels stay short: the drawer puts three buttons side by side and cuts long labels off.
     return Card("detail", {
         "title": title,
         "summary_rows": [{"label": label, "value": value} for label, value in rows],
         "ctas": [
-            _cta(f"Give {more_text} more each and retry", True, action="more", run_id=run_id),
-            _cta("Skip them, flag for a human", action="skip", run_id=run_id),
-            _cta("Stop the run and refund", action="stop", run_id=run_id),
+            _cta(f"Add {more_text} each", True, action="more", run_id=run_id),
+            _cta("Flag for a human", action="skip", run_id=run_id),
+            _cta("Stop & refund", action="stop", run_id=run_id),
         ],
     })
 
 
-def final_bill(title: str, headline: str, rows: list[tuple[str, str]], badges: list[tuple[str, str]],
-               notes: list[str]) -> Card:
+def final_bill(title: str, headline: str, sections: list[tuple[str, list[tuple[str, str]]]],
+               badges: list[tuple[str, str]], notes: list[str]) -> Card:
     children: list[dict[str, Any]] = [
         {"type": "heading", "value": headline, "level": 2},
         {"type": "group", "direction": "row", "gap": 8,
          "children": [{"type": "badge", "label": label, "variant": variant} for label, variant in badges]},
-        {"type": "divider"},
     ]
-    for label, value in rows:
-        children.append({"type": "group", "direction": "row", "gap": 8, "children": [
-            {"type": "text", "value": label, "style": "muted"},
-            {"type": "text", "value": value, "style": "emphasis"},
-        ]})
+    for name, rows in sections:
+        children += [{"type": "divider"}, {"type": "heading", "value": name, "level": 3}]
+        for label, value in rows:
+            children.append({"type": "group", "direction": "row", "gap": 8, "children": [
+                {"type": "text", "value": label, "style": "muted"},
+                {"type": "text", "value": value, "style": "emphasis"},
+            ]})
     if notes:
         children.append({"type": "divider"})
-        children += [{"type": "text", "value": note, "style": "body"} for note in notes]
+        children += [{"type": "text", "value": note, "style": "muted"} for note in notes]
     return Card("custom", {"root": {"type": "section", "title": title, "children": children}}, terminal=True)

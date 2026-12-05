@@ -304,22 +304,27 @@ class RunEngine:
         rows = []
         for p in paused[:8]:
             case = p["case"]
-            rows.append((f"{case['case_id']} {case['rule']}",
-                         f"{case['subject']}: {p['pause']['reason']} Spent {usd(p['pause']['spent_on_item_nanos'])}."))
+            why = "stuck" if p["pause"]["kind"] == "loop" else "over its cap"
+            rows.append((f"{case['case_id']} · {case['rule']}",
+                         f"{case['subject']} · {why} · spent {usd(p['pause']['spent_on_item_nanos'])}"))
         if len(paused) > 8:
-            rows.append(("More", f"...and {len(paused) - 8} more case(s)."))
-        rows.append(("Approving more", f"adds {usd(self.more_nanos)} per case ({usd(self.more_nanos * len(paused))} total)"))
-        lines = "\n".join(f"- {label}: {value}" for label, value in rows[:-1])
+            rows.append(("More", f"...and {len(paused) - 8} more case(s)"))
         stuck = sum(1 for p in paused if p["pause"]["kind"] == "loop")
         reasons = []
         if stuck:
             reasons.append(f"{stuck} case(s) stopped making progress, so the Treasury cut off their funding "
                            "before they wasted more money")
+            rows.append(("Why stuck", "2 paid tries in a row found nothing new"))
         if len(paused) - stuck:
             reasons.append(f"{len(paused) - stuck} case(s) need more money than the budget allows")
+        more_total = usd(self.more_nanos * len(paused))
+        rows.append(("Adding more costs", f"{usd(self.more_nanos)} per case ({more_total} total)"))
+        spent = sum(p["pause"]["spent_on_item_nanos"] for p in paused)
+        ids = ", ".join(p["case"]["case_id"] for p in paused[:8]) + (", ..." if len(paused) > 8 else "")
+        # The card lists each case; the text stays short so ASI:One does not show everything twice.
         text = (
-            f"Paused: {'; '.join(reasons)}.\n{lines}\n\n"
-            f"What should I do?\n1. Give each {usd(self.more_nanos)} more and keep going"
+            f"Paused: {'; '.join(reasons)}.\nCases: {ids} ({usd(spent)} spent on them so far).\n\n"
+            f"Choose on the card, or reply with a number:\n1. Add {usd(self.more_nanos)} each and keep going"
             f"{' (stuck cases get a deeper search)' if stuck else ''}\n"
             "2. Skip them and flag them for a human analyst\n3. Stop the run and refund what is left"
         )
@@ -335,30 +340,35 @@ class RunEngine:
         without = spent + saved
         monthly = saved * RUNS_PER_DAY_AT_SCALE * 30
         workers = {m.role: m.name for m in self.playbook.team}
-        rows = [
+        money = [
             ("Budget approved", usd(s["cap_nanos"]) + (f" (incl. {usd(s['extra_approved_nanos'])} you added)"
                                                       if s["extra_approved_nanos"] else "")),
             ("Actually spent", usd(spent)),
             ("Refunded to you", usd(s["refund_nanos"])),
         ]
-        rows += [(f"  {workers.get(role, role)}", usd(amount)) for role, amount in s["workers"].items()]
-        rows += [
+        if s.get("pending_nanos"):
+            money.append(("Unverified charges held", usd(s["pending_nanos"])))
+        team = [(workers.get(role, role), usd(amount)) for role, amount in s["workers"].items()]
+        savings = [
             ("Free repeat lookups", f"{s['cache_hits']} (saved {usd(s['cache_saved_nanos'])})"),
             ("Stuck agents cut off", f"{s['loops_stopped']} (saved about {usd(s['loop_saved_nanos'])})"),
             ("Same work without Guardian", f"about {usd(without)}"),
+            (f"At {RUNS_PER_DAY_AT_SCALE} runs a day", f"about {usd(monthly)} saved a month"),
         ]
-        if s.get("pending_nanos"):
-            rows.append(("Unverified charges held", usd(s["pending_nanos"])))
-        notes = [
-            f"At {RUNS_PER_DAY_AT_SCALE} runs a day, Guardian would save your company about {usd(monthly)} a month.",
-            f"Costs are {PRICING_LABEL}.",
-        ]
+        notes = [f"Costs are {PRICING_LABEL}."]
         headline = f"Spent {usd(spent)} of {usd(s['cap_nanos'])}"
         badges = [(f"{usd(s['refund_nanos'])} refunded", "success")]
         if saved:
             badges.append((f"{usd(saved)} saved", "info"))
         if outcome.needs_human:
             badges.append((f"{len(outcome.needs_human)} for a human", "warning"))
-        text = "Final bill\n" + "\n".join(f"- {label.strip()}: {value}" for label, value in rows) + "\n" + "\n".join(notes)
-        card = cards.final_bill(f"Final bill - run {self.run_id}", headline, rows, badges, notes)
+        # A short text version; the card carries the full breakdown.
+        text = (
+            f"Final bill: spent {usd(spent)} of {usd(s['cap_nanos'])}, refunded {usd(s['refund_nanos'])} to you.\n"
+            "Team: " + ", ".join(f"{name} {amount}" for name, amount in team) + ".\n"
+            f"Saved {usd(saved)}: {s['cache_hits']} free repeat lookups and {s['loops_stopped']} stuck agents cut off "
+            f"(about {usd(monthly)} a month at {RUNS_PER_DAY_AT_SCALE} runs a day). Costs are {PRICING_LABEL}."
+        )
+        sections = [("Money", money), ("Who spent it", team), ("What Guardian saved", savings)]
+        card = cards.final_bill(f"Final bill · run {self.run_id}", headline, sections, badges, notes)
         return cards.Reply(text, card)

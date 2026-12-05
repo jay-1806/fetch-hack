@@ -17,6 +17,8 @@ from uagents_core.contrib.protocols.chat import (
     chat_protocol_spec,
 )
 
+from uagents_core.contrib.protocols.chat.cards import validate_card_payload
+
 from fetch_hack.budget import BudgetLedger
 from fetch_hack.guardian.agents import _NoRegistration, build_system
 from fetch_hack.guardian.alerts import generate_sample_alerts
@@ -244,6 +246,9 @@ class GuardianChatTests(IsolatedAsyncioTestCase):
         bill = await self.wait_for_card("custom")
         await self.finish()
         self.assertTrue(bill.card.terminal)
+        for card in (plan.card, pause.card, bill.card):
+            validate_card_payload(card.kind, card.payload)
+        self.assertTrue(all(len(cta["label"]) <= 20 for cta in pause.card.payload["ctas"]))
         texts = "\n".join(r.text for r in self.replies)
         self.assertIn("Money move:", texts)
         self.assertIn("0 flagged for a human", bill.text)
