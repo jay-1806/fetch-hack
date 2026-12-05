@@ -14,3 +14,7 @@ wheels/
 
 # Guardian ledger
 /guardian.sqlite3*
+
+# Demo video build files
+/video/fonts/
+/video/page.html

@@ -1,0 +1,451 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(fonts/InterVariable.woff2) format("woff2"); font-weight: 100 900; }
+:root {
+  --bg: #0a0f1f; --ink: #eef2ff; --muted: #9aa6c8; --line: rgba(255,255,255,.09);
+  --green: #46d39a; --gold: #f5c451; --blue: #5fa8ff; --purple: #b18cff; --red: #ff6b6b; --teal: #3dd6c6;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+body { font-family: Inter, sans-serif; color: var(--ink); font-feature-settings: "cv11", "ss01"; }
+#stage { position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(1200px 700px at 78% 18%, rgba(70,211,154,.10), transparent 60%),
+              radial-gradient(900px 700px at 10% 90%, rgba(95,168,255,.10), transparent 60%),
+              linear-gradient(160deg, #0b1124, #0a0e1c 55%, #0d1430); }
+.view { position: absolute; inset: 0; opacity: 0; }
+.rv { opacity: 0; }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+
+/* brand + captions */
+#brand { position: absolute; left: 56px; top: 40px; display: flex; align-items: center; gap: 14px; font-weight: 650; font-size: 24px; letter-spacing: .2px; z-index: 5; }
+#brand img { width: 44px; height: 44px; border-radius: 12px; }
+#brand span { color: var(--muted); font-weight: 500; }
+#capwrap { position: absolute; left: 0; right: 0; bottom: 42px; display: flex; justify-content: center; z-index: 20; }
+#cap { max-width: 1500px; padding: 14px 30px; border-radius: 16px; background: rgba(5,8,18,.78); backdrop-filter: blur(6px);
+  font-size: 38px; font-weight: 560; line-height: 1.25; text-align: center; color: #fff; border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+
+/* hook */
+.h1 { font-size: 84px; font-weight: 780; letter-spacing: -2px; line-height: 1.05; }
+.h2 { font-size: 52px; font-weight: 700; letter-spacing: -1px; }
+.sub { font-size: 30px; color: var(--muted); font-weight: 450; }
+.prob { display: flex; gap: 36px; margin-top: 70px; }
+.pcard { width: 440px; padding: 34px 34px 38px; border-radius: 26px; background: rgba(255,255,255,.04); border: 1px solid var(--line); text-align: left; }
+.pcard .ic { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: rgba(255,107,107,.13); margin-bottom: 24px; }
+.pcard h3 { font-size: 34px; font-weight: 700; margin-bottom: 10px; }
+.pcard p { font-size: 25px; color: var(--muted); line-height: 1.35; }
+.meter { margin-top: 56px; font-size: 30px; color: var(--muted); display: flex; gap: 18px; align-items: baseline; }
+.meter b { font-size: 64px; color: var(--red); font-variant-numeric: tabular-nums; font-weight: 760; letter-spacing: -1px; }
+
+/* meet */
+.logo { width: 220px; height: 220px; border-radius: 52px; box-shadow: 0 0 120px rgba(70,211,154,.35); }
+.steps { display: flex; gap: 30px; margin-top: 60px; }
+.step { width: 470px; padding: 32px; border-radius: 26px; background: rgba(255,255,255,.045); border: 1px solid var(--line); text-align: left; }
+.step .n { width: 46px; height: 46px; border-radius: 50%; background: var(--green); color: #06281a; display: grid; place-items: center; font-weight: 800; font-size: 24px; margin-bottom: 18px; }
+.step h3 { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
+.step p { font-size: 24px; color: var(--muted); line-height: 1.35; }
+.refund { margin-top: 36px; padding: 16px 30px; border-radius: 999px; background: rgba(70,211,154,.14); border: 1px solid rgba(70,211,154,.45); color: #9ff0c8; font-size: 30px; font-weight: 650; }
+
+/* team */
+.node { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; width: 260px; }
+.node img { width: 128px; height: 128px; border-radius: 32px; }
+.node b { margin-top: 14px; font-size: 28px; font-weight: 700; }
+.node i { font-style: normal; margin-top: 4px; font-size: 20px; color: var(--muted); }
+.node.small img { width: 104px; height: 104px; border-radius: 26px; }
+.node.small b { font-size: 24px; }
+.rules { position: absolute; left: 1220px; top: 200px; width: 620px; }
+.rules h3 { font-size: 34px; font-weight: 720; margin-bottom: 26px; color: var(--gold); }
+.rule { display: flex; gap: 18px; align-items: flex-start; padding: 18px 22px; margin-bottom: 14px; border-radius: 18px; background: rgba(245,196,81,.07); border: 1px solid rgba(245,196,81,.22); }
+.rule .k { min-width: 40px; height: 40px; border-radius: 12px; background: var(--gold); color: #2b1d00; font-weight: 800; display: grid; place-items: center; font-size: 22px; }
+.rule b { display: block; font-size: 27px; font-weight: 680; }
+.rule span { font-size: 21px; color: var(--muted); }
+.addr { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 17px; color: #7d8ab0; margin-top: 6px; }
+
+/* chat */
+.chatlabel { position: absolute; left: 80px; top: 112px; font-size: 21px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.chatlabel .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+.chat { position: absolute; left: 80px; top: 150px; width: 1080px; height: 770px; border-radius: 26px; background: #f7f8fb; color: #151a2b; overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.12); }
+.chat .top { height: 74px; display: flex; align-items: center; gap: 14px; padding: 0 26px; background: #fff; border-bottom: 1px solid #e7e9f0; position: relative; z-index: 2; }
+.chat .top img { width: 42px; height: 42px; border-radius: 12px; }
+.chat .top b { font-size: 22px; }
+.chat .top span { font-size: 17px; color: #7a8199; }
+.chat .top .on { margin-left: auto; font-size: 16px; color: #1c9a63; background: #e5f7ee; padding: 6px 12px; border-radius: 999px; font-weight: 600; }
+.viewport { position: absolute; top: 74px; left: 0; right: 0; bottom: 92px; overflow: hidden; }
+.msgs { position: absolute; left: 0; right: 0; top: 0; padding: 26px 30px 30px; }
+.msg { display: flex; gap: 14px; margin-bottom: 22px; }
+.msg .av { width: 38px; height: 38px; border-radius: 11px; flex: none; }
+.msg.me { justify-content: flex-end; }
+.bubble { max-width: 820px; font-size: 20px; line-height: 1.45; padding: 14px 18px; border-radius: 18px; background: #fff; border: 1px solid #e6e8ef; white-space: pre-line; }
+.me .bubble { background: #2f6bff; color: #fff; border: none; border-bottom-right-radius: 6px; }
+.bubble strong { font-weight: 700; color: #0e7a4e; }
+.bubble .hd { font-weight: 700; font-size: 21px; display: block; margin: 6px 0 2px; }
+.input { position: absolute; left: 22px; right: 22px; bottom: 18px; height: 58px; border-radius: 16px; background: #fff; border: 1px solid #dfe2ea; display: flex; align-items: center; padding: 0 20px; font-size: 20px; color: #151a2b; }
+.input .ph { color: #a0a6b8; }
+.input .caret { display: inline-block; width: 2px; height: 26px; background: #2f6bff; margin-left: 2px; vertical-align: middle; }
+.card { width: 740px; border-radius: 18px; background: #fff; border: 1px solid #dfe3ec; box-shadow: 0 6px 22px rgba(20,30,60,.08); overflow: hidden; margin-top: 10px; }
+.card .ct { padding: 16px 20px; font-weight: 720; font-size: 21px; border-bottom: 1px solid #eef0f5; }
+.card .rows { padding: 8px 20px; }
+.card .row { display: flex; justify-content: space-between; gap: 18px; padding: 8px 0; font-size: 18px; border-bottom: 1px dashed #edf0f5; }
+.card .row:last-child { border-bottom: none; }
+.card .row span { color: #6c7390; }
+.card .row b { font-weight: 640; text-align: right; }
+.card .btns { display: flex; gap: 10px; padding: 14px 20px 18px; flex-wrap: wrap; }
+.btn { padding: 11px 18px; border-radius: 12px; font-size: 18px; font-weight: 650; border: 1px solid #d5d9e4; background: #fff; color: #1c2238; transition: none; }
+.btn.primary { background: #2f6bff; color: #fff; border-color: #2f6bff; }
+.btn.pressed { transform: scale(.94); filter: brightness(.9); }
+.btn.chosen { box-shadow: 0 0 0 4px rgba(47,107,255,.25); }
+.bill .hero { padding: 18px 20px 6px; font-size: 30px; font-weight: 780; letter-spacing: -.5px; }
+.badges { display: flex; gap: 10px; padding: 4px 20px 12px; }
+.badge { padding: 6px 12px; border-radius: 999px; font-size: 17px; font-weight: 700; }
+.badge.ok { background: #e3f6ec; color: #13804f; }
+.badge.info { background: #e6efff; color: #2457d6; }
+.sect { padding: 8px 20px 2px; font-size: 15px; font-weight: 750; letter-spacing: .8px; text-transform: uppercase; color: #8a91a8; border-top: 1px solid #eef0f5; margin-top: 4px; }
+.bill .row { padding: 5px 0; font-size: 17.5px; }
+.note { padding: 8px 20px 16px; font-size: 14.5px; color: #8a91a8; }
+#cursor { position: absolute; left: 0; top: 0; width: 34px; height: 34px; z-index: 30; pointer-events: none; opacity: 0; }
+#ripple { position: absolute; width: 60px; height: 60px; border-radius: 50%; border: 3px solid #2f6bff; z-index: 29; opacity: 0; pointer-events: none; }
+#asi1 { position: absolute; left: 80px; top: 150px; width: 1080px; height: 770px; object-fit: contain; border-radius: 26px;
+  background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.45); display: none; }
+.callouts { position: absolute; left: 1210px; top: 150px; width: 640px; height: 770px; }
+.callgroup { position: absolute; inset: 0; }
+.co { padding: 22px 26px; border-radius: 22px; margin-bottom: 18px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.co small { display: block; font-size: 18px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 650; margin-bottom: 8px; }
+.co b { display: block; font-size: 34px; font-weight: 740; line-height: 1.2; letter-spacing: -.4px; }
+.co span { display: block; margin-top: 6px; font-size: 22px; color: var(--muted); line-height: 1.35; }
+.co.g { border-color: rgba(70,211,154,.4); background: rgba(70,211,154,.08); } .co.g b { color: #8ff0c2; }
+.co.y { border-color: rgba(245,196,81,.4); background: rgba(245,196,81,.08); } .co.y b { color: #ffd77a; }
+.co.r { border-color: rgba(255,107,107,.4); background: rgba(255,107,107,.08); } .co.r b { color: #ff9a9a; }
+.co.big b { font-size: 54px; }
+
+/* tech */
+.tiles { display: grid; grid-template-columns: repeat(3, 520px); gap: 28px; margin-top: 56px; }
+.tile { height: 230px; padding: 30px; border-radius: 26px; background: rgba(255,255,255,.045); border: 1px solid var(--line); text-align: left; position: relative; overflow: hidden; }
+.tile .tag { font-size: 18px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 700; margin-bottom: 12px; }
+.tile h3 { font-size: 34px; font-weight: 730; letter-spacing: -.4px; margin-bottom: 10px; }
+.tile p { font-size: 22px; color: var(--muted); line-height: 1.35; }
+.avs { display: flex; gap: 8px; margin-top: 14px; }
+.avs img { width: 46px; height: 46px; border-radius: 12px; }
+
+/* close */
+.chips { display: flex; gap: 22px; margin-top: 46px; }
+.chip { padding: 20px 30px; border-radius: 20px; font-size: 30px; font-weight: 650; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.chip.next { border: 2px dashed rgba(245,196,81,.6); color: #ffd77a; background: rgba(245,196,81,.06); }
+.find { margin-top: 40px; display: flex; flex-direction: column; gap: 14px; align-items: center; font-size: 28px; color: var(--muted); }
+.find b { color: var(--ink); }
+.find code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 22px; color: #9fb0db; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<div id="brand" class="rv" data-at="m0"><img src="../assets/agents/guardian.png"> Guardian <span>· the CFO for AI agent teams</span></div>
+
+<!-- 1. hook -->
+<section class="view center" data-from="hook" data-to="hook">
+  <div class="h1 rv" data-at="s1">AI agents can now do real work.</div>
+  <div class="h2 rv" data-at="s1b" style="margin-top:22px;color:var(--red)">But nobody is watching the money.</div>
+  <div class="prob">
+    <div class="pcard rv" data-at="p1"><div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff8a8a" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></div>
+      <h3>Stuck in a loop</h3><p>An agent keeps trying the same thing, and every try costs money.</p></div>
+    <div class="pcard rv" data-at="p2"><div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff8a8a" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v11"/></svg></div>
+      <h3>Paying twice</h3><p>The same lookup gets paid for again and again.</p></div>
+    <div class="pcard rv" data-at="p3"><div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff8a8a" stroke-width="2.2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>
+      <h3>No one says stop</h3><p>The bill keeps growing, and nobody is in charge of it.</p></div>
+  </div>
+  <div class="meter rv" data-at="s1b">Agent spend so far <b data-ramp="s1b" data-rate="61.37">$0.00</b></div>
+</section>
+
+<!-- 2. meet -->
+<section class="view center" data-from="meet" data-to="meet">
+  <img class="logo rv" data-at="m0" src="../assets/agents/guardian.png">
+  <div class="h1 rv" data-at="m0" style="margin-top:34px">Guardian</div>
+  <div class="sub rv" data-at="m0" style="margin-top:12px;font-size:36px">The CFO for AI agent teams</div>
+  <div class="steps">
+    <div class="step rv" data-at="m1"><div class="n">1</div><h3>Tell it the job + budget</h3><p>In plain English, right inside ASI:One. No app to install.</p></div>
+    <div class="step rv" data-at="m2"><div class="n">2</div><h3>It hires a team</h3><p>Specialist agents do the work. Guardian holds the money.</p></div>
+    <div class="step rv" data-at="m3"><div class="n">3</div><h3>Money follows progress</h3><p>Progress gets funded. Stuck agents get cut off.</p></div>
+  </div>
+  <div class="refund rv" data-at="m4">Whatever is not spent comes back to you</div>
+</section>
+
+<!-- 3. team -->
+<section class="view" data-from="team" data-to="team">
+  <div class="rv" data-at="t0" style="position:absolute;left:80px;top:118px">
+    <div class="h2">Six agents on Agentverse</div>
+    <div class="sub" style="margin-top:8px">Each one is registered with its own address</div>
+  </div>
+  <svg class="rv" data-at="w0" style="position:absolute;left:0;top:0" width="1200" height="1080">
+    <g stroke="rgba(255,255,255,.22)" stroke-width="3" stroke-dasharray="8 8" fill="none">
+      <path d="M200 805 C 200 740, 560 760, 560 700"/><path d="M450 805 C 450 760, 560 760, 560 700"/>
+      <path d="M700 805 C 700 760, 580 760, 580 700"/><path d="M950 805 C 950 740, 580 760, 580 700"/>
+    </g>
+  </svg>
+  <svg class="rv" data-at="t2" style="position:absolute;left:0;top:0" width="1200" height="1080">
+    <path d="M570 478 L 570 510" stroke="rgba(255,255,255,.3)" stroke-width="3" fill="none"/>
+  </svg>
+  <div class="node rv" data-at="t1" style="left:440px;top:240px"><img src="../assets/agents/guardian.png"><b>Guardian</b><i>Talks to you in ASI:One</i><div class="addr">agent1q0wqncuz…ff2xr5ffj</div></div>
+  <div class="node rv" data-at="t2" style="left:440px;top:515px"><img src="../assets/agents/treasury.png" style="width:116px;height:116px"><b style="color:var(--gold)">Treasury</b><i>Holds the wallet</i></div>
+  <div class="node small rv" data-at="w0" style="left:70px;top:805px"><img src="../assets/agents/triage_lead.png"><b>Triage Lead</b></div>
+  <div class="node small rv" data-at="w0" data-delay=".15" style="left:320px;top:805px"><img src="../assets/agents/enricher.png"><b>Enricher</b></div>
+  <div class="node small rv" data-at="w0" data-delay=".3" style="left:570px;top:805px"><img src="../assets/agents/investigator.png"><b>Investigator</b></div>
+  <div class="node small rv" data-at="w0" data-delay=".45" style="left:820px;top:805px"><img src="../assets/agents/reporter.png"><b>Reporter</b></div>
+  <div class="rv" data-at="t2" data-delay="1.2" style="position:absolute;left:800px;top:722px;font-size:20px;color:var(--gold)">workers ask before every paid step</div>
+  <div class="rules">
+    <h3 class="rv" data-at="r0">The Treasury's five rules</h3>
+    <div class="rule rv" data-at="r1"><div class="k">1</div><div><b>Hard cap</b><span>Never spends more than you approved</span></div></div>
+    <div class="rule rv" data-at="r2"><div class="k">2</div><div><b>Stage budgets</b><span>Leftovers flow to the next stage</span></div></div>
+    <div class="rule rv" data-at="r3"><div class="k">3</div><div><b>Limit per case</b><span>$1.50 per case, then it asks you</span></div></div>
+    <div class="rule rv" data-at="r4"><div class="k">4</div><div><b>Loop breaker</b><span>2 paid tries with nothing new → pause</span></div></div>
+    <div class="rule rv" data-at="r5"><div class="k">5</div><div><b>Free repeat lookups</b><span>Never pays twice for the same answer</span></div></div>
+  </div>
+</section>
+
+<!-- 4-6. demo chat -->
+<section class="view" data-from="demo1" data-to="demo3">
+  <div class="chatlabel"><div class="dot"></div> <span id="chatlabel">Real replies from the live Guardian agent · run 5e80d86b</span></div>
+  <img id="asi1">
+  <div class="chat">
+    <div class="top"><img src="../assets/agents/guardian.png"><div><b>Guardian</b><br><span>guardian-cfo · Agentverse</span></div><div class="on">● online</div></div>
+    <div class="viewport"><div class="msgs" id="msgs">
+      <div class="msg me rv" data-at="d1" data-delay="2.6"><div class="bubble">Triage today's security alerts, keep it under $40</div></div>
+      <div class="msg rv" data-at="d2"><img class="av" src="../assets/agents/guardian.png"><div>
+        <div class="bubble"><span class="hd">Plan: Security alert triage</span>Sort a day of SIEM alerts, check every outside IP, investigate real cases, and get a short report.</div>
+        <div class="card"><div class="ct">Plan: Security alert triage</div><div class="rows">
+          <div class="row"><span>Input</span><b>400 alerts, ~42 cases</b></div>
+          <div class="row"><span>Team</span><b>Triage Lead, Enricher, Investigator, Reporter</b></div>
+          <div class="row"><span>Estimated cost</span><b>$33.35</b></div>
+          <div class="row"><span>Budget cap</span><b>$40.00</b></div>
+          <div class="row"><span>Cap per case</span><b>$1.50</b></div>
+          <div class="row"><span>Pricing</span><b>enterprise model rates</b></div></div>
+          <div class="btns"><div class="btn primary" id="approve" data-press="d3">Approve $40.00 and start</div><div class="btn">Cancel</div></div></div>
+      </div></div>
+      <div class="msg me rv" data-at="d3" data-delay=".5"><div class="bubble">Approve $40.00 and start</div></div>
+      <div class="msg rv" data-at="d3" data-delay="1.3"><img class="av" src="../assets/agents/guardian.png"><div class="bubble">Approved. I hired Triage Lead, Enricher, Investigator, Reporter. Run 5e80d86b started with a hard cap of <strong>$40.00</strong>.
+Budget split: triage $3.28, enrichment $1.37, investigation $31.01, reporting $0.34, reserve $4.00.
+Steps 1-2 of 4: the Triage Lead is reading every alert and the Enricher is checking every outside IP.</div></div>
+      <div class="msg rv" data-at="d4"><img class="av" src="../assets/agents/guardian.png"><div class="bubble">Triage Lead read <strong>400 alerts</strong> for $2.62: dropped 88 as known noise and grouped the other 312 into <strong>42 cases</strong>.
+Money move: triage finished $0.66 under budget; moved it to investigation.
+Enricher checked 26 unique IP addresses for $1.03 (26 from ip-api.com (live)). <strong>274 repeat lookups were blocked</strong> by the Treasury and answered from cache for free.
+Money move: enrichment finished $0.34 under budget; moved it to investigation.
+Step 3 of 4: the Investigator is working all 42 cases at once...</div></div>
+      <div class="msg rv" data-at="e1"><img class="av" src="../assets/agents/guardian.png"><div>
+        <div class="bubble">Paused: 4 case(s) stopped making progress, so the Treasury cut off their funding before they wasted more money.
+Cases: CASE-07, CASE-13, CASE-22, CASE-26 ($2.78 spent on them so far).</div>
+        <div class="card"><div class="ct">4 case(s) need your decision</div><div class="rows">
+          <div class="row"><span>CASE-07 · Impossible travel login</span><b>203.0.113.10 · stuck · spent $0.69</b></div>
+          <div class="row"><span>CASE-13 · Impossible travel login</span><b>203.0.113.24 · stuck · spent $0.69</b></div>
+          <div class="row"><span>CASE-22 · Admin login outside hours</span><b>203.0.113.24 · stuck · spent $0.69</b></div>
+          <div class="row"><span>CASE-26 · Admin login outside hours</span><b>203.0.113.10 · stuck · spent $0.69</b></div>
+          <div class="row"><span>Why stuck</span><b>2 paid tries in a row found nothing new</b></div>
+          <div class="row"><span>Adding more costs</span><b>$1.00 per case ($4.00 total)</b></div></div>
+          <div class="btns"><div class="btn primary" id="more" data-press="e4">Add $1.00 each</div><div class="btn">Flag for a human</div><div class="btn">Stop &amp; refund</div></div></div>
+      </div></div>
+      <div class="msg me rv" data-at="e4" data-delay="1.1"><div class="bubble">Add $1.00 each</div></div>
+      <div class="msg rv" data-at="e4" data-delay="1.8"><img class="av" src="../assets/agents/guardian.png"><div class="bubble">Approved $1.00 more per case. Resuming 4 case(s) now...</div></div>
+      <div class="msg rv" data-at="f0" data-delay=".4"><img class="av" src="../assets/agents/guardian.png"><div>
+        <div class="bubble">Investigation done: <strong>22 real threats, 20 false alarms</strong>, 0 flagged for a human.
+Money move: You approved $4.00 more for 4 case(s).
+<span class="hd">Report</span>Immediate isolation of compromised laptops and credential resets are required to stop active malware communication with command servers. All malicious IP addresses conducting brute-force attacks and port scans must be blocked at the firewall.
+<span class="hd">Real threats (do these first):</span>- CASE-01 Malware beacon to known C2 (5.188.10.176): Isolate the laptop now and reset the user's credentials.
+- CASE-02 Malware beacon to known C2 (45.155.205.233): Isolate the laptop now and reset the user's credentials.
+- CASE-06 SSH brute force (171.25.193.25): Block the IP at the firewall and confirm SSH keys only.
+- ...and 19 more.
+<strong>False alarms closed: 20</strong></div>
+      </div></div>
+      <div class="msg rv" data-at="f3"><img class="av" src="../assets/agents/guardian.png"><div>
+        <div class="card bill" id="bill"><div class="ct">Final bill · run 5e80d86b</div>
+          <div class="hero">Spent $28.92 of $44.00</div>
+          <div class="badges"><div class="badge ok">$15.08 refunded</div><div class="badge info">$23.47 saved</div></div>
+          <div class="sect">Money</div><div class="rows">
+            <div class="row"><span>Budget approved</span><b>$44.00 (incl. $4.00 you added)</b></div>
+            <div class="row"><span>Actually spent</span><b>$28.92</b></div>
+            <div class="row"><span>Refunded to you</span><b>$15.08</b></div></div>
+          <div class="sect">Who spent it</div><div class="rows">
+            <div class="row"><span>Triage Lead · Enricher</span><b>$2.62 · $1.03</b></div>
+            <div class="row"><span>Investigator · Reporter</span><b>$25.03 · $0.24</b></div></div>
+          <div class="sect">What Guardian saved</div><div class="rows">
+            <div class="row"><span>Free repeat lookups</span><b>274 (saved $13.38)</b></div>
+            <div class="row"><span>Stuck agents cut off</span><b>4 (saved about $10.09)</b></div>
+            <div class="row"><span>Same work without Guardian</span><b>about $52.39</b></div>
+            <div class="row"><span>At 50 runs a day</span><b>about $35,209.91 saved a month</b></div></div>
+          <div class="note">Costs are priced at enterprise model rates ($15 / $75 per million input / output tokens).</div>
+        </div>
+      </div></div>
+    </div></div>
+    <div class="input"><span id="typed" data-type="d1" data-text="Triage today's security alerts, keep it under $40"></span><span class="caret" id="caret"></span><span class="ph" id="ph">Message Guardian…</span></div>
+  </div>
+
+  <div class="callouts">
+    <div class="callgroup" data-from="demo1" data-to="demo1">
+      <div class="co rv" data-at="d1"><small>You</small><b>Plain English job and budget</b><span>No commands to learn</span></div>
+      <div class="co y rv" data-at="d2"><small>Interactive card</small><b>Plan: est. $33.35, cap $40</b><span>Approve with one click</span></div>
+      <div class="co rv" data-at="d4"><small>Triage Lead</small><b>400 alerts → 42 cases</b><span>88 known-noise alerts dropped</span></div>
+      <div class="co g rv" data-at="d6"><small>Treasury</small><b>274 repeat lookups: free</b><span>26 live IP lookups on ip-api.com</span></div>
+      <div class="co y rv" data-at="d7"><small>Money move</small><b>$1.00 left over → investigation</b></div>
+    </div>
+    <div class="callgroup" data-from="demo2" data-to="demo2">
+      <div class="co r rv" data-at="e1"><small>Loop breaker</small><b>4 cases stuck</b><span>2 paid tries in a row found nothing new</span></div>
+      <div class="co y rv" data-at="e2"><small>Treasury</small><b>Funding cut at $0.69 each</b><span>No more money wasted on dead ends</span></div>
+      <div class="co rv" data-at="e3"><small>You decide</small><b>Add money · flag · refund</b><span>Click the card or reply with a number</span></div>
+    </div>
+    <div class="callgroup" data-from="demo3" data-to="demo3">
+      <div class="co r rv" data-at="f1"><small>Report</small><b>22 real threats, urgent first</b><span>Isolate laptops, block attacking IPs</span></div>
+      <div class="co rv" data-at="f2"><small>Closed</small><b>20 false alarms</b></div>
+      <div class="co g big rv" data-at="f4"><small>Refunded to you</small><b>$15.08</b><span>Spent $28.92 of $44.00</span></div>
+      <div class="co g rv" data-at="f5"><small>Saved this run</small><b>$23.47</b><span>≈ $35,000 a month at 50 runs a day</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. tech -->
+<section class="view center" data-from="tech" data-to="tech">
+  <div class="h2 rv" data-at="k0">Built on Fetch.ai</div>
+  <div class="tiles">
+    <div class="tile rv" data-at="k1"><div class="tag" style="color:var(--green)">Agentverse</div><h3>6 registered agents</h3><p>Public profiles, handles and addresses</p>
+      <div class="avs"><img src="../assets/agents/guardian.png"><img src="../assets/agents/treasury.png"><img src="../assets/agents/triage_lead.png"><img src="../assets/agents/enricher.png"><img src="../assets/agents/investigator.png"><img src="../assets/agents/reporter.png"></div></div>
+    <div class="tile rv" data-at="k2"><div class="tag" style="color:var(--blue)">Agent Chat Protocol</div><h3>Standard chat</h3><p>Messages and acknowledgements between ASI:One and every agent</p></div>
+    <div class="tile rv" data-at="k3"><div class="tag" style="color:var(--purple)">ASI:One</div><h3>Interactive Cards</h3><p>Plan approval, pause decision and final bill, all in the chat</p></div>
+    <div class="tile rv" data-at="k4"><div class="tag" style="color:var(--gold)">asi1-mini</div><h3>Writes in plain words</h3><p>Case explanations and the manager report</p></div>
+    <div class="tile rv" data-at="k5"><div class="tag" style="color:var(--teal)">Live data</div><h3>Real IP lookups</h3><p>Who owns each outside IP, from ip-api.com</p></div>
+    <div class="tile rv" data-at="k6"><div class="tag" style="color:var(--red)">Reliable</div><h3>Always on, tested</h3><p>Hosted 24/7 on Render · 55 automated tests</p></div>
+  </div>
+</section>
+
+<!-- 8. close -->
+<section class="view center" data-from="close" data-to="close">
+  <div class="h2 rv" data-at="c0">Security triage is the first job</div>
+  <div class="chips">
+    <div class="chip rv" data-at="c1">Incident investigations</div>
+    <div class="chip rv" data-at="c1" data-delay=".5">Refund queues</div>
+    <div class="chip rv" data-at="c1" data-delay="1">Ticket fixing</div>
+    <div class="chip next rv" data-at="c2">Stripe payments · next</div>
+  </div>
+  <div class="rv" data-at="c3" style="margin-top:64px;display:flex;align-items:center;gap:30px">
+    <img src="../assets/agents/guardian.png" style="width:120px;height:120px;border-radius:30px;box-shadow:0 0 80px rgba(70,211,154,.35)">
+    <div style="text-align:left"><div style="font-size:60px;font-weight:780;letter-spacing:-1.5px">Guardian</div>
+      <div style="font-size:30px;color:var(--muted)">Hire AI agents with a hard budget. Money follows progress.</div></div>
+  </div>
+  <div class="find rv" data-at="c4">
+    <div>Find it on <b>ASI:One</b> · Agentverse handle <b>guardian-cfo</b></div>
+    <code>agent1q0wqncuzq4g2wujmtsmuclt0cf50y56w3yhggmcm0ekyh5mucuff2xr5ffj</code>
+    <code>github.com/jay-1806/fetch-hack</code>
+  </div>
+</section>
+
+<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14.5 20 L11.5 13.8 L17.5 13.8 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<div id="ripple"></div>
+<div id="capwrap"><div id="cap"></div></div>
+</div>
+
+<script>
+const TL = /*TIMELINE*/null;
+const M = {};
+TL.segments.forEach(s => Object.assign(M, s.markers));
+const SEG = Object.fromEntries(TL.segments.map(s => [s.id, s]));
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+const inout = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const at = el => (M[el.dataset.at] ?? 1e9) + parseFloat(el.dataset.delay || 0);
+const views = [...document.querySelectorAll('.view')];
+const order = TL.segments.map(s => s.id);
+function span(el) {
+  const a = SEG[el.dataset.from], b = SEG[el.dataset.to];
+  const next = TL.segments[order.indexOf(b.id) + 1];
+  return [a.start - 0.45, next ? next.start - 0.45 : TL.total + 1];
+}
+const msgs = [...document.querySelectorAll('#msgs > .msg')];
+const viewport = document.querySelector('.viewport');
+let layout = null;
+function measure() {
+  const H = viewport.clientHeight;
+  layout = msgs.map(m => ({ t: at(m), target: Math.max(0, m.offsetTop + m.offsetHeight + 24 - H) }));
+  layout.sort((a, b) => a.t - b.t);
+}
+function scrollAt(T) {
+  let prev = 0, cur = 0, t0 = -1;
+  for (const l of layout) { if (l.t <= T) { prev = cur; cur = Math.max(cur, l.target); t0 = l.t; } }
+  if (t0 < 0) return 0;
+  return prev + (cur - prev) * inout((T - t0) / 0.9);
+}
+let cursorFrom = { x: 1130, y: 900 };
+const clicks = [{ m: 'd3', el: '#approve' }, { m: 'e4', el: '#more' }];
+function drawFrame(T) {
+  if (!layout) measure();
+  for (const v of views) {
+    const [a, b] = span(v);
+    v.style.opacity = Math.min(ease((T - a) / 0.5), 1 - ease((T - b) / 0.5));
+    v.style.visibility = (T > a - .1 && T < b + .6) ? 'visible' : 'hidden';
+  }
+  for (const g of document.querySelectorAll('.callgroup')) {
+    const [a, b] = span(g);
+    g.style.opacity = Math.min(ease((T - a - .45) / 0.4), 1 - ease((T - b + .1) / 0.4));
+  }
+  for (const el of document.querySelectorAll('.rv')) {
+    const p = ease((T - at(el)) / 0.5);
+    el.style.opacity = p;
+    el.style.transform = `translateY(${(1 - p) * 22}px)`;
+  }
+  document.getElementById('msgs').style.transform = `translateY(${-scrollAt(T)}px)`;
+  for (const el of document.querySelectorAll('[data-ramp]')) {
+    const t = Math.max(0, T - M[el.dataset.ramp]);
+    const v = parseFloat(el.dataset.rate) * Math.pow(t, 1.6);
+    el.textContent = '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  const typed = document.getElementById('typed');
+  const tt = T - M[typed.dataset.type] - 0.2;
+  const full = typed.dataset.text;
+  const n = clamp(Math.floor(tt * 22), 0, full.length);
+  const sent = T >= M[typed.dataset.type] + 2.6;
+  typed.textContent = sent ? '' : full.slice(0, n);
+  document.getElementById('ph').style.display = (n > 0 && !sent) ? 'none' : '';
+  document.getElementById('caret').style.opacity = (tt > 0 && !sent && Math.floor(T * 2.2) % 2 === 0) ? 1 : 0;
+  for (const el of document.querySelectorAll('[data-press]')) {
+    const t = M[el.dataset.press];
+    el.classList.toggle('pressed', T >= t && T < t + 0.25);
+    el.classList.toggle('chosen', T >= t);
+  }
+  const cur = document.getElementById('cursor'), rip = document.getElementById('ripple');
+  cur.style.opacity = 0; rip.style.opacity = 0;
+  for (const c of clicks) {
+    const t = M[c.m];
+    if (T < t - 1.4 || T > t + 1.0) continue;
+    const r = document.querySelector(c.el).getBoundingClientRect();
+    const tx = r.left + r.width * 0.55, ty = r.top + r.height * 0.55;
+    const p = inout((T - (t - 1.3)) / 1.05);
+    const x = cursorFrom.x + (tx - cursorFrom.x) * p, y = cursorFrom.y + (ty - cursorFrom.y) * p;
+    cur.style.opacity = Math.min(clamp((T - t + 1.4) / 0.2), 1 - clamp((T - t - 0.7) / 0.3));
+    cur.style.transform = `translate(${x - 6}px, ${y - 3}px) scale(${(T >= t && T < t + .2) ? .85 : 1})`;
+    if (T >= t && T < t + .6) {
+      const q = (T - t) / .6;
+      rip.style.opacity = 1 - q;
+      rip.style.transform = `translate(${tx - 30}px, ${ty - 30}px) scale(${.4 + q * 1.2})`;
+    }
+  }
+  const cap = TL.captions.find(c => T >= c.start - 0.05 && T < c.end + 0.15);
+  const capEl = document.getElementById('cap');
+  capEl.textContent = cap ? cap.text : '';
+  capEl.parentElement.style.opacity = cap ? 1 : 0;
+}
+const ASI1 = window.ASI1_FRAMES || 0;
+if (ASI1) {
+  document.querySelector('.chat').style.display = 'none';
+  document.getElementById('asi1').style.display = 'block';
+  document.getElementById('chatlabel').textContent = 'Recorded live in ASI:One';
+}
+function renderAsi1(T) {
+  if (!ASI1) return;
+  const start = SEG.demo1.start - 0.45;
+  const n = Math.max(1, Math.min(ASI1, Math.floor((T - start) * 30) + 1));
+  const src = `build/asi1/${String(n).padStart(5, '0')}.jpg`;
+  const img = document.getElementById('asi1');
+  if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+}
+window.render = T => { drawFrame(T); renderAsi1(T); };
+window.TOTAL = TL.total;
+</script>
+</body>
+</html>
