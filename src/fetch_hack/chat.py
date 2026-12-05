@@ -111,7 +111,10 @@ class ChatHandler:
         if text.strip().lower() == "whoami":
             return f"Your ACP sender address is {sender}."
         if self.allowed_senders is not None and sender not in self.allowed_senders:
-            return "This demo is limited to configured sender addresses. Send 'whoami' to get yours."
+            return (
+                f"Your ACP sender address is {sender}. "
+                "Paid commands are restricted to configured sender addresses."
+            )
         stripped = text.strip()
         if not stripped:
             return self._help_text()
