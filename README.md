@@ -86,7 +86,7 @@ expected format.
 
 ### Deploy to Agentverse (always on, via Render)
 
-The agents run as one Render Background Worker. They connect to Agentverse
+The agents run as one free Render web service. They connect to Agentverse
 through mailboxes and register themselves at startup with your Agentverse API
 key, following Fetch.ai's [programmatic registration](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation)
 and [Render](https://innovationlab.fetch.ai/resources/docs/agentverse/deploy-agent-on-agentverse-via-render)
@@ -101,7 +101,11 @@ guides. No Inspector clicks are needed.
    change.
 4. Open the worker's logs. You should see the six agent addresses and
    `Agentverse registration: 6 of 6 agents registered.`
-5. In ASI:One, search for **Guardian** or @mention its address, then say
+5. Free services sleep after 15 idle minutes, and ASI:One messages go to the
+   mailbox, not to Render, so they won't wake it. Add a free monitor on
+   [cron-job.org](https://cron-job.org) or [UptimeRobot](https://uptimerobot.com)
+   that opens `https://<your-service>.onrender.com/submit` every 10 minutes.
+6. In ASI:One, search for **Guardian** or @mention its address, then say
    *"Triage today's security alerts"*.
 
 The blueprint sets `GUARDIAN_OPEN_ACCESS=1`, so every sender can run jobs
@@ -110,8 +114,8 @@ with no limits. To limit usage instead, remove it and set
 (`GUARDIAN_DEMO_MAX_BUDGET`, `GUARDIAN_DEMO_MAX_RUNS`), or set
 `GUARDIAN_ALLOWED_SENDERS`. Say `whoami` to Guardian to see your address.
 
-Render Background Workers need a paid instance type (Starter). To run the
-agents on your own machine instead:
+To run the agents on your own machine instead (free; they stay reachable
+while the command runs):
 
 ```sh
 GUARDIAN_SEED=<private seed> GUARDIAN_MAILBOX=1 GUARDIAN_OPEN_ACCESS=1 \
