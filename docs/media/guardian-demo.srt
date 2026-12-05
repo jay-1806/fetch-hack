@@ -1,0 +1,363 @@
+1
+00:00:00,696 --> 00:00:03,112
+AI agents can now do real work,
+
+2
+00:00:03,112 --> 00:00:04,542
+and companies are starting
+
+3
+00:00:04,542 --> 00:00:06,054
+to hire whole teams of them.
+
+4
+00:00:06,189 --> 00:00:07,893
+But nobody is watching the money.
+
+5
+00:00:08,016 --> 00:00:09,302
+One agent gets stuck and
+
+6
+00:00:09,302 --> 00:00:10,814
+keeps trying the same thing.
+
+7
+00:00:10,961 --> 00:00:13,855
+Another pays for the same lookup again and again.
+
+8
+00:00:14,001 --> 00:00:15,504
+And the bill keeps growing,
+
+9
+00:00:15,504 --> 00:00:16,980
+with no one to say stop.
+
+10
+00:00:17,984 --> 00:00:21,768
+Meet Guardian, the CFO for AI agent teams.
+
+11
+00:00:21,914 --> 00:00:23,561
+You tell it the job and your budget in
+
+12
+00:00:23,561 --> 00:00:26,972
+plain English, right inside ASI:One.
+
+13
+00:00:27,107 --> 00:00:29,138
+Guardian hires a team of specialist
+
+14
+00:00:29,138 --> 00:00:30,963
+agents and holds the money.
+
+15
+00:00:31,085 --> 00:00:32,633
+Money follows progress.
+
+16
+00:00:32,768 --> 00:00:35,097
+Agents that make progress get funded,
+
+17
+00:00:35,124 --> 00:00:36,696
+stuck agents get cut off,
+
+18
+00:00:36,914 --> 00:00:38,955
+and you get back whatever was not spent.
+
+19
+00:00:39,940 --> 00:00:42,510
+Under the hood, Guardian is six agents,
+
+20
+00:00:42,705 --> 00:00:44,327
+each registered on Agentverse
+
+21
+00:00:44,327 --> 00:00:45,623
+with its own address.
+
+22
+00:00:45,769 --> 00:00:46,837
+Guardian talks to you.
+
+23
+00:00:46,971 --> 00:00:48,664
+The Treasury holds the wallet,
+
+24
+00:00:48,798 --> 00:00:49,952
+and every worker has
+
+25
+00:00:49,952 --> 00:00:51,298
+to ask the Treasury before
+
+26
+00:00:51,298 --> 00:00:52,678
+it spends a single cent.
+
+27
+00:00:52,825 --> 00:00:55,070
+The Treasury enforces five rules:
+
+28
+00:00:55,217 --> 00:00:57,931
+a hard cap, a budget for each stage,
+
+29
+00:00:58,053 --> 00:01:00,358
+a limit per case, a loop breaker,
+
+30
+00:01:00,529 --> 00:01:02,185
+and free repeat lookups.
+
+31
+00:01:02,308 --> 00:01:04,902
+Our first job is security alert triage,
+
+32
+00:01:05,060 --> 00:01:06,717
+done by four workers:
+
+33
+00:01:06,863 --> 00:01:09,180
+a Triage Lead, an Enricher,
+
+34
+00:01:09,423 --> 00:01:11,404
+an Investigator, and a Reporter.
+
+35
+00:01:12,384 --> 00:01:13,247
+Let's hire it.
+
+36
+00:01:13,394 --> 00:01:15,269
+I ask Guardian to triage today's
+
+37
+00:01:15,269 --> 00:01:18,211
+security alerts and keep it under $40.
+
+38
+00:01:18,358 --> 00:01:20,363
+Guardian replies with a plan card:
+
+39
+00:01:20,497 --> 00:01:21,949
+the team it will hire,
+
+40
+00:01:22,132 --> 00:01:25,939
+an estimated cost of about $33, and a hard cap.
+
+41
+00:01:26,062 --> 00:01:27,610
+I approve it with one click.
+
+42
+00:01:27,757 --> 00:01:30,233
+The Triage Lead reads 400 alerts,
+
+43
+00:01:30,233 --> 00:01:31,721
+drops the known noise,
+
+44
+00:01:31,735 --> 00:01:34,389
+and groups the rest into 42 cases.
+
+45
+00:01:34,512 --> 00:01:36,543
+The Enricher checks every outside
+
+46
+00:01:36,543 --> 00:01:38,716
+IP address with live lookups.
+
+47
+00:01:38,863 --> 00:01:41,375
+274 repeat lookups are blocked by the
+
+48
+00:01:41,375 --> 00:01:44,605
+Treasury and answered from cache, for free.
+
+49
+00:01:44,752 --> 00:01:46,326
+And money left over from the early
+
+50
+00:01:46,326 --> 00:01:48,788
+steps moves to the investigation.
+
+51
+00:01:49,784 --> 00:01:51,104
+Now the interesting part.
+
+52
+00:01:51,251 --> 00:01:53,291
+Four cases stop making progress.
+
+53
+00:01:53,438 --> 00:01:56,248
+Two paid tries in a row found nothing new.
+
+54
+00:01:56,371 --> 00:01:58,051
+Instead of letting them burn money,
+
+55
+00:01:58,065 --> 00:01:59,003
+the Treasury cuts
+
+56
+00:01:59,003 --> 00:02:00,275
+off their funding,
+
+57
+00:02:00,289 --> 00:02:01,957
+and Guardian asks me what to do.
+
+58
+00:02:02,092 --> 00:02:04,267
+I can add a dollar each, flag them for a
+
+59
+00:02:04,267 --> 00:02:07,174
+human analyst, or stop and get a refund.
+
+60
+00:02:07,320 --> 00:02:09,051
+I'll give them one more dollar each,
+
+61
+00:02:09,051 --> 00:02:10,323
+for a deeper search.
+
+62
+00:02:11,320 --> 00:02:13,686
+A few seconds later, the job is done.
+
+63
+00:02:13,832 --> 00:02:15,491
+22 real threats,
+
+64
+00:02:15,491 --> 00:02:17,712
+with the most urgent action first:
+
+65
+00:02:17,919 --> 00:02:19,842
+isolate the infected laptops,
+
+66
+00:02:19,842 --> 00:02:22,532
+and block the attacking IP addresses.
+
+67
+00:02:22,678 --> 00:02:24,551
+20 false alarms are closed.
+
+68
+00:02:24,698 --> 00:02:25,789
+Then the final bill.
+
+69
+00:02:25,936 --> 00:02:28,409
+$28.92 spent out of $44,
+
+70
+00:02:28,592 --> 00:02:30,548
+and $15.08 refunded to me.
+
+71
+00:02:30,683 --> 00:02:33,842
+Guardian saved over $23 on this run alone.
+
+72
+00:02:33,988 --> 00:02:38,048
+At 50 runs a day, that is about $35,000 a month.
+
+73
+00:02:39,024 --> 00:02:41,474
+Everything you just saw runs on Fetch.ai.
+
+74
+00:02:41,620 --> 00:02:43,652
+The agents live on Agentverse and
+
+75
+00:02:43,652 --> 00:02:45,716
+talk over the Agent Chat Protocol.
+
+76
+00:02:45,851 --> 00:02:49,829
+The whole workflow happens inside ASI:One,
+
+77
+00:02:49,829 --> 00:02:51,741
+with interactive cards for the plan,
+
+78
+00:02:51,741 --> 00:02:53,505
+the pause, and the bill.
+
+79
+00:02:53,640 --> 00:02:56,945
+The asi1-mini model writes the explanations
+
+80
+00:02:56,945 --> 00:02:59,839
+and the report, and the IP lookups are live.
+
+81
+00:02:59,974 --> 00:03:01,918
+Guardian is hosted around the clock,
+
+82
+00:03:01,969 --> 00:03:04,635
+and covered by 55 automated tests.
+
+83
+00:03:05,648 --> 00:03:08,783
+Security alert triage is just the first job.
+
+84
+00:03:08,917 --> 00:03:11,463
+The same Treasury can guard any agent team:
+
+85
+00:03:11,634 --> 00:03:13,134
+incident investigations,
+
+86
+00:03:13,244 --> 00:03:15,958
+refund queues, or ticket fixing,
+
+87
+00:03:16,057 --> 00:03:17,701
+with Stripe payments coming next.
+
+88
+00:03:17,848 --> 00:03:18,518
+Guardian.
+
+89
+00:03:18,677 --> 00:03:20,874
+Hire AI agents with a hard budget.
+
+90
+00:03:21,009 --> 00:03:22,509
+Money follows progress.
+
+91
+00:03:22,655 --> 00:03:24,146
+Find it on ASI:One today.
