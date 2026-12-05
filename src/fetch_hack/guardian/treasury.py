@@ -116,12 +116,12 @@ class Treasury:
         self.runs: dict[str, RunAccount] = {}
 
     async def _event(self, run_id: str, kind: str, message: str, *, amount: int = 0,
-                     stage: str = "", item: str = "") -> None:
+                     source: str = "", stage: str = "", item: str = "") -> None:
         if self.notify is None:
             return
         await self.notify(BudgetEvent(
             request_id=uuid.uuid4().hex, run_id=run_id, kind=kind, amount_nanos=amount,
-            stage=stage, item=item, message=message,
+            source=source, stage=stage, item=item, message=message,
         ))
 
     async def handle(self, msg: GuardianMessage) -> GuardianMessage:
@@ -185,7 +185,7 @@ class Treasury:
             if item.status == "skipped":
                 return SpendDenied(**base, kind="skipped", reason="A human chose to skip this item.")
             if item.status == "paused" and item.pause is not None:
-                return item.pause.model_copy(update=base)
+                return PauseForHuman(**{**item.pause.dict(), **base})
             if item.stale_attempts >= STALE_ATTEMPTS_BEFORE_PAUSE:
                 wasted = max(BASELINE_MAX_STEPS - item.attempts, 0) * msg.estimate_nanos
                 run.loop_saved += wasted
@@ -203,13 +203,19 @@ class Treasury:
             return SpendDenied(**base, kind="no_funds", reason=f"No budget for stage {msg.stage}.")
         if stage.available < msg.estimate_nanos:
             shortfall = msg.estimate_nanos - stage.available
-            reserve = run.stages[RESERVE]
-            if reserve.available >= shortfall:
-                reserve.allocated -= shortfall
+            donor_name = next(
+                (name for name in (RESERVE, run.leftover_to)
+                 if name != msg.stage and name in run.stages and not run.stages[name].closed
+                 and run.stages[name].available >= shortfall),
+                None,
+            )
+            if donor_name is not None:
+                donor = run.stages[donor_name]
+                donor.allocated -= shortfall
                 stage.allocated += shortfall
                 await self._event(msg.run_id, "topup",
-                    f"Moved {usd(shortfall)} from the reserve to {msg.stage}.",
-                    amount=shortfall, stage=msg.stage)
+                    f"Moved {usd(shortfall)} from {donor_name} to {msg.stage}.",
+                    amount=shortfall, source=donor_name, stage=msg.stage)
             elif item is not None:
                 return await self._pause(run, msg, item, "stage_budget",
                     f"The {msg.stage} budget and the reserve are used up.")
@@ -280,7 +286,7 @@ class Treasury:
             moved_to = target_name
             await self._event(msg.run_id, "rebalance",
                 f"{msg.stage} finished {usd(leftover)} under budget; moved it to {target_name}.",
-                amount=leftover, stage=target_name)
+                amount=leftover, source=msg.stage, stage=target_name)
         data = {"stage": msg.stage, "spent_nanos": stage.spent, "leftover_nanos": max(leftover, 0),
                 "moved_to": moved_to}
         return Ack(request_id=msg.request_id, run_id=msg.run_id, data=json.dumps(data))
@@ -307,7 +313,7 @@ class Treasury:
         item.stale_attempts = 0
         await self._event(msg.run_id, "topup",
             f"A human approved {usd(msg.extra_nanos)} more for {msg.item}.",
-            amount=msg.extra_nanos, stage=item.stage, item=msg.item)
+            amount=msg.extra_nanos, source="human", stage=item.stage, item=msg.item)
         return Ack(request_id=msg.request_id, run_id=msg.run_id, detail="Resumed.")
 
     def _stop(self, msg: StopRun) -> Ack:

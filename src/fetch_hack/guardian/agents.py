@@ -98,8 +98,8 @@ def to_chat_message(reply: cards.Reply) -> ChatMessage:
     return ChatMessage(timestamp=datetime.now(timezone.utc), msg_id=uuid4(), content=content)
 
 
-def _wire_messages(agent: Agent, rpc: AgentRpc, node: Node | None,
-                   on_notice: Any = None) -> None:
+def _wire_messages(agent: Agent, rpc: AgentRpc, node: Node | None, contexts: dict[str, Context],
+                   role: str, on_notice: Any = None) -> None:
     """Route Guardian messages: replies wake up waiting requests, requests run the node."""
 
     def on_reply(model: type[GuardianMessage]) -> None:
@@ -111,6 +111,8 @@ def _wire_messages(agent: Agent, rpc: AgentRpc, node: Node | None,
     def on_request(model: type[GuardianMessage]) -> None:
         @agent.on_message(model)
         async def _request(ctx: Context, sender: str, msg: GuardianMessage) -> None:
+            contexts.setdefault(role, ctx)
+
             async def work() -> None:
                 assert node is not None
                 reply = await node.handle(msg, rpc.bind(ctx))
@@ -177,16 +179,17 @@ def build_system(
     nodes = build_nodes(ledger or BudgetLedger(Path("guardian.sqlite3")), intel=intel, llm=llm,
                         notify=treasury_notify)
     for role, node in nodes.items():
-        _wire_messages(agents[role], rpcs[role], node)
+        _wire_messages(agents[role], rpcs[role], node, contexts, role)
 
     guardian = agents["guardian"]
     chat = GuardianChat(lambda: rpcs["guardian"].bind(contexts["guardian"]), policy=policy)
-    _wire_messages(guardian, rpcs["guardian"], None, on_notice=chat.on_budget_event)
+    _wire_messages(guardian, rpcs["guardian"], None, contexts, "guardian", on_notice=chat.on_budget_event)
 
     protocol = Protocol(spec=chat_protocol_spec)
 
     @protocol.on_message(ChatMessage)
     async def on_chat(ctx: Context, sender: str, msg: ChatMessage) -> None:
+        contexts.setdefault("guardian", ctx)
         await ctx.send(sender, ChatAcknowledgement(timestamp=datetime.now(timezone.utc),
                                                    acknowledged_msg_id=msg.msg_id))
         if any(isinstance(item, EndSessionContent) for item in msg.content):

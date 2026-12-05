@@ -79,7 +79,21 @@ class RunEngine:
 
     def _money_moves(self) -> str:
         moves, self._unreported = self._unreported, []
-        return "".join(f"\nMoney move: {e.message}" for e in moves)
+        totals: dict[tuple[str, str, str], list[int]] = {}
+        for event in moves:
+            entry = totals.setdefault((event.kind, event.source, event.stage), [0, 0])
+            entry[0] += event.amount_nanos
+            entry[1] += 1
+        lines = []
+        for (kind, source, stage), (amount, count) in totals.items():
+            if kind == "rebalance":
+                lines.append(f"{source} finished {usd(amount)} under budget; moved it to {stage}.")
+            elif source == "human":
+                lines.append(f"You approved {usd(amount)} more for {count} case(s).")
+            else:
+                times = f" ({count} top-ups)" if count > 1 else ""
+                lines.append(f"Moved {usd(amount)} from {source} to {stage}{times}.")
+        return "".join(f"\nMoney move: {line}" for line in lines)
 
     async def _control(self, msg: GuardianMessage) -> Ack:
         reply = await self.transport.request("treasury", msg)
@@ -235,9 +249,10 @@ class RunEngine:
                                  "subject": p["case"]["subject"],
                                  "reason": f"Skipped by you after: {p['pause']['reason']}"} for p in paused]
                 break
-            await self.say(cards.Reply(f"Retrying {len(paused)} case(s) with a deeper search..."))
+            await self.say(cards.Reply(f"Resuming {len(paused)} case(s) with the extra money..."))
             task_results = list(await asyncio.gather(*(
-                work(p["case"], {"resume": True, "evidence": p["evidence"]}) for p in paused
+                work(p["case"], {"resume": p["pause"]["kind"] == "loop", "evidence": p["evidence"]})
+                for p in paused
             )))
         finished.sort(key=lambda r: r["case_id"])
         needs_human.sort(key=lambda r: r["case_id"])
@@ -275,10 +290,17 @@ class RunEngine:
             rows.append(("More", f"...and {len(paused) - 8} more case(s)."))
         rows.append(("Approving more", f"adds {usd(self.more_nanos)} per case ({usd(self.more_nanos * len(paused))} total)"))
         lines = "\n".join(f"- {label}: {value}" for label, value in rows[:-1])
+        stuck = sum(1 for p in paused if p["pause"]["kind"] == "loop")
+        reasons = []
+        if stuck:
+            reasons.append(f"{stuck} case(s) stopped making progress, so the Treasury cut off their funding "
+                           "before they wasted more money")
+        if len(paused) - stuck:
+            reasons.append(f"{len(paused) - stuck} case(s) need more money than the budget allows")
         text = (
-            f"Paused: {len(paused)} case(s) stopped making progress, so the Treasury cut off their funding "
-            f"before they wasted more money.\n{lines}\n\n"
-            f"What should I do?\n1. Give each {usd(self.more_nanos)} more and let the Investigator try a deeper search\n"
+            f"Paused: {'; '.join(reasons)}.\n{lines}\n\n"
+            f"What should I do?\n1. Give each {usd(self.more_nanos)} more and keep going"
+            f"{' (stuck cases get a deeper search)' if stuck else ''}\n"
             "2. Skip them and flag them for a human analyst\n3. Stop the run and refund what is left"
         )
         card = cards.pause_decision(f"{len(paused)} case(s) need your decision", rows, self.run_id, usd(self.more_nanos))

@@ -295,6 +295,8 @@ class Investigator(Worker):
                 ("check_user_history", case["users"] or case["hosts"], self.history_finding(case, payload)),
             ]
         for tool, args, finding in plan:
+            if finding in evidence:
+                continue
             if (refusal := await step(tool, args, finding)) is not None:
                 return stop(refusal)
 

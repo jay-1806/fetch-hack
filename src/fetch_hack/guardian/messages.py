@@ -90,6 +90,7 @@ class Settled(GuardianMessage):
 class BudgetEvent(GuardianMessage):
     kind: Literal["rebalance", "topup", "defund", "refund", "escalate"]
     amount_nanos: int = 0
+    source: str = ""
     stage: str = ""
     item: str = ""
     message: str = ""

@@ -340,5 +340,6 @@ class GuardianChat:
             session.cap_nanos = total
         labels = {"more": f"Approved {usd(extra)} more per case.", "skip": "Skipping those cases.",
                   "stop": "Stopping the run."}
-        await say(cards.Reply(labels[action]))
         session.decision.set_result(Decision(action, extra))
+        session.state = "running"
+        await say(cards.Reply(labels[action]))
