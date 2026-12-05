@@ -1,9 +1,144 @@
-# Fetch Hack
+# Guardian: the CFO for AI agent teams
 
 ![tag:innovationlab](https://img.shields.io/badge/innovationlab-3D8BD3)
 ![tag:hackathon](https://img.shields.io/badge/hackathon-5F43F1)
 
-Set a spending limit on a simulated Jira ticket, review the cost of an agent team's
+Hire a team of AI agents with a hard budget. Guardian pays agents only while
+they make progress. It cuts off agents that get stuck, moves money to the work
+that needs it, and refunds whatever is left.
+
+You talk to Guardian in plain English in [ASI:One](https://asi1.ai). You don't
+need commands or a custom app.
+
+> **You:** Triage today's security alerts, keep it under $40.
+>
+> **Guardian:** Here's the plan: 4 agents, 400 alerts, an estimated cost of
+> $33.35, and a $40.00 cap. *[Approve / Cancel card]*
+>
+> ... progress messages as each agent finishes ...
+>
+> **Guardian:** Paused: 4 cases stopped making progress, so I cut off their
+> funding. Give them $1 more each, skip them, or stop? *[decision card]*
+>
+> **Guardian:** Report and final bill: spent $29.12, refunded $14.88. The same
+> work without Guardian would have cost about $52.60. *[bill card]*
+
+### The agents
+
+Each agent is a separate uagent with its own address. They talk to each other
+with typed messages.
+
+| Agent | What it does |
+| --- | --- |
+| **Guardian** | The only agent you talk to. It turns your request into a plan and a budget, runs the team, asks you when a decision is needed, and sends the report and bill. |
+| **Treasury** | Holds the money. Workers must ask it before every paid step and report the real cost afterwards. |
+| **Triage Lead** | Reads every SIEM alert, drops known noise, and groups the rest into cases. |
+| **Enricher** | Looks up who owns each outside IP address, using live [ip-api.com](https://ip-api.com) lookups. |
+| **Investigator** | Gathers evidence on each case and decides whether it is a real threat. |
+| **Reporter** | Writes a one-minute report that lists the most urgent actions first. |
+
+Agent addresses depend on `GUARDIAN_SEED` and are printed when the agents start.
+
+### The Treasury's five money rules
+
+1. **Hard cap.** A run never spends more than you approved. Every step reserves
+   money in a SQLite ledger first, then settles at the real cost.
+2. **Stage budgets.** Each stage gets its own slice of the budget. Leftover
+   money from a stage moves to Investigation, where it is needed most. A 10%
+   reserve tops up any stage that runs short.
+3. **Cap per case.** One case can't spend more than $1.50 without asking you.
+4. **Loop breaker.** If two paid attempts in a row find nothing new, the case
+   is paused and Guardian asks you what to do.
+5. **Free repeats.** The Treasury refuses to pay twice for the same lookup and
+   tells the worker to use its cache. On the sample data, this blocks 274
+   repeat IP lookups.
+
+Costs come from real token counts: the provider's usage numbers when ASI:One
+writes text, and otherwise the actual text each agent reads and writes. These
+counts are **priced at enterprise model rates** ($15 / $75 per million input /
+output tokens). Each call also includes the standing context an enterprise
+agent carries (runbooks, tool definitions, and case history). A typical run on
+the sample data costs about $29.
+
+### Run it
+
+Python 3.14 and [uv](https://docs.astral.sh/uv/) are required.
+
+```sh
+uv run --locked python -m unittest discover -s tests -v
+
+# Watch a whole conversation in your terminal, no ASI:One needed
+uv run --locked python -m fetch_hack.guardian.demo
+uv run --locked python -m fetch_hack.guardian.demo --budget 30 --decision skip
+uv run --locked python -m fetch_hack.guardian.demo --interactive
+
+# Start all six agents (Guardian, Treasury, and the four workers)
+uv run --locked python -m fetch_hack.guardian.agents
+```
+
+If `ASI1_API_KEY` is set, the Investigator and Reporter use `asi1-mini` to
+write their explanations, and the real token counts are billed. Without it,
+they use written rules. Add `--offline` to the demo, or set
+`GUARDIAN_OFFLINE_INTEL=1`, to use built-in IP data instead of live lookups. To
+triage your own SIEM export, set `GUARDIAN_ALERTS_FILE` to a JSON list of
+alerts. Run `python -m fetch_hack.guardian.alerts out.json` to see the
+expected format.
+
+### Deploy to Agentverse (always on, via Render)
+
+The agents run as one free Render web service. They connect to Agentverse
+through mailboxes and register themselves at startup with your Agentverse API
+key, following Fetch.ai's [programmatic registration](https://innovationlab.fetch.ai/resources/docs/agent-creation/uagent-creation)
+and [Render](https://innovationlab.fetch.ai/resources/docs/agentverse/deploy-agent-on-agentverse-via-render)
+guides. No Inspector clicks are needed.
+
+1. Create an [Agentverse API key](https://innovationlab.fetch.ai/resources/docs/agentverse/agentverse-api-key)
+   with write access to agents.
+2. In Render, choose **New → Blueprint** and pick this repository. Render
+   reads `render.yaml` and builds the `Dockerfile`.
+3. When Render asks, paste your `AGENTVERSE_API_KEY` and `ASI1_API_KEY`.
+   Render generates `GUARDIAN_SEED` for you; keep it so the addresses never
+   change.
+4. Open the worker's logs. You should see the six agent addresses and
+   `Agentverse registration: 6 of 6 agents registered.`
+5. Free services sleep after 15 idle minutes, and ASI:One messages go to the
+   mailbox, not to Render, so they won't wake it. The app pings its own
+   Render URL every 10 minutes to stay awake (the log shows `Keep-alive:`).
+   As a backup, set the repository variable `RENDER_URL` to the service URL;
+   the `Keep render awake` GitHub Action then pings it too, once this is on
+   the default branch.
+6. In ASI:One, search for **Guardian** or @mention its address, then say
+   *"Triage today's security alerts"*. For a faster demo, add *"and start now"*
+   to skip the plan check; the run then takes about 15 seconds on Render's free
+   plan, including one pause for your decision.
+
+The blueprint sets `GUARDIAN_OPEN_ACCESS=1`, so every sender can run jobs
+with no limits. To limit usage instead, remove it and set
+`GUARDIAN_DEMO_MODE=1`, which allows $100 per run and 5 runs per person
+(`GUARDIAN_DEMO_MAX_BUDGET`, `GUARDIAN_DEMO_MAX_RUNS`), or set
+`GUARDIAN_ALLOWED_SENDERS`. Say `whoami` to Guardian to see your address.
+
+To run the agents on your own machine instead (free; they stay reachable
+while the command runs):
+
+```sh
+GUARDIAN_SEED=<private seed> GUARDIAN_MAILBOX=1 GUARDIAN_OPEN_ACCESS=1 \
+AGENTVERSE_API_KEY=<key> uv run --locked python -m fetch_hack.guardian.agents
+```
+
+Without `AGENTVERSE_API_KEY`, open each agent's Inspector link from the
+terminal and choose **Connect → Mailbox**.
+
+Things to try: *"Check our SIEM alerts with a $15 budget"* (Guardian does the
+most important work first and asks before going over), then answer the pause
+card with *"skip them"* or *"stop and refund"*.
+
+---
+
+## Fetch Hack ticket workflow (the original project)
+
+Guardian is built on Fetch Hack, which is described below. Fetch Hack lets you
+set a spending limit on a simulated Jira ticket, review the cost of an agent team's
 plan, and verify the work and the bill. The **Fetch Hack** agent uses ASI:One
 for paid roles and Agent Chat Protocol (ACP) for chat. SQLite stores the budget
 ledger and Run History. [GitHub Issues](https://github.com/yash-kalathiya/fetch-hack/issues)

@@ -24,3 +24,20 @@ One attempt by a worker team to carry out a **Work Ticket**.
 
 **Run History**:
 Records of prior **Work Runs**, including usage, outcomes, problems, lessons, and any lower-cost plan adopted from the user.
+
+## Guardian
+
+**Guardian**:
+The only agent the user talks to. It quotes a **Playbook** with a budget cap, runs the team, asks the user to decide when the **Treasury** pauses work, and delivers the report and final bill.
+
+**Treasury**:
+The agent that holds a run's money. Workers ask it before every paid step and settle the real cost afterwards. It enforces the hard cap, stage budgets, per-item caps, the loop breaker, and free repeat lookups.
+
+**Playbook**:
+A team of worker agents, the order of their stages, and how the budget is split between them. Security alert triage is the first playbook.
+
+**Case**:
+A group of related alerts (same rule, same outside IP or user) that the Investigator works as one item with its own spending cap.
+
+**Pause**:
+The Treasury's refusal to fund an item further until a human decides: when it found nothing new twice in a row, would pass its cap, or its stage ran out of money.

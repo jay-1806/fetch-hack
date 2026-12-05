@@ -1,0 +1,26 @@
+# Render Blueprint: runs Guardian and its five worker agents as one service on
+# Render's free plan. The agents talk to Agentverse through mailboxes; the web
+# port only exists so Render can health-check the service. Free services sleep
+# after 15 idle minutes, so point a free pinger (cron-job.org or UptimeRobot)
+# at https://<service>.onrender.com/submit every 10 minutes.
+services:
+  - type: web
+    name: guardian-agents
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /submit
+    envVars:
+      # Private seed for all six agents. Render generates it once; keep it so
+      # the agent addresses never change.
+      - key: GUARDIAN_SEED
+        generateValue: true
+      - key: GUARDIAN_MAILBOX
+        value: "1"
+      - key: GUARDIAN_OPEN_ACCESS
+        value: "1"
+      # Set these two in the Render dashboard when you create the Blueprint.
+      - key: AGENTVERSE_API_KEY
+        sync: false
+      - key: ASI1_API_KEY
+        sync: false

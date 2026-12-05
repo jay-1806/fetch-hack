@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -45,28 +46,45 @@ class BudgetError(ValueError):
 class BudgetLedger:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._local = threading.local()
+        self._open: list[sqlite3.Connection] = []
+
+    def __del__(self) -> None:
+        for db in getattr(self, "_open", []):
+            db.close()
+
+    def _connection(self) -> sqlite3.Connection:
+        db = getattr(self._local, "db", None)
+        if db is None:
+            # A Guardian run makes hundreds of small writes. On slow cloud disks, a disk sync per
+            # commit (default journal) or a log checkpoint per closed connection made each write
+            # cost tens of milliseconds, so each thread keeps one connection open and uses the
+            # write-ahead log.
+            db = sqlite3.connect(self.path, timeout=30.0, check_same_thread=False)
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA journal_mode = WAL")
+            db.execute("PRAGMA synchronous = NORMAL")
+            self._local.db = db
+            self._open.append(db)
+        return db
 
     @contextmanager
     def _transaction(self) -> Generator[sqlite3.Connection]:
-        db = sqlite3.connect(self.path)
-        try:
-            db.execute("PRAGMA foreign_keys = ON")
-            db.execute("BEGIN IMMEDIATE")
-            with db:
-                if not db.execute("PRAGMA user_version").fetchone()[0]:
-                    for statement in SCHEMA.strip().rstrip(";").split(";"):
-                        db.execute(statement)
-                    self._upgrade_cents(db)
-                    db.execute("PRAGMA user_version = 1")
-                if db.execute("PRAGMA user_version").fetchone()[0] < 2:
-                    db.execute("""
-                        CREATE UNIQUE INDEX acp_operation ON reservations(operation)
-                        WHERE operation GLOB 'acp:*'
-                    """)
-                    db.execute("PRAGMA user_version = 2")
-                yield db
-        finally:
-            db.close()
+        db = self._connection()
+        db.execute("BEGIN IMMEDIATE")
+        with db:
+            if not db.execute("PRAGMA user_version").fetchone()[0]:
+                for statement in SCHEMA.strip().rstrip(";").split(";"):
+                    db.execute(statement)
+                self._upgrade_cents(db)
+                db.execute("PRAGMA user_version = 1")
+            if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+                db.execute("""
+                    CREATE UNIQUE INDEX acp_operation ON reservations(operation)
+                    WHERE operation GLOB 'acp:*'
+                """)
+                db.execute("PRAGMA user_version = 2")
+            yield db
 
     @staticmethod
     def _upgrade_cents(db: sqlite3.Connection) -> None:
