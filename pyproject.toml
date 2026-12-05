@@ -1,0 +1,20 @@
+[project]
+name = "fetch-hack"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "yash-kalathiya", email = "kalathiyayash163@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "openai>=3.63.0",
+    "uagents>=0.26.1",
+]
+
+[project.scripts]
+fetch-hack = "fetch_hack:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
